@@ -275,6 +275,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         reconcile()
     }
 
+    /** For actions outside an album, where there is no leaving to wait for. */
+    fun binNow(photos: List<MediaItem>) {
+        val ids = photos.mapTo(HashSet()) { it.id }
+        viewModelScope.launch {
+            app.bin.stage(photos)
+            app.settings.updateLikes { it - ids }
+            moveStagedToTrash()
+        }
+    }
+
+    fun like(photos: List<MediaItem>) {
+        val ids = photos.filter { it.bucketName != LIKED_ALBUM }.map { it.id }
+        viewModelScope.launch { app.settings.updateLikes { it + ids } }
+    }
+
     /** Takes back what was binned last and returns the first of those IDs. */
     fun undo(): Long? {
         val ids = undoStack.removeLastOrNull() ?: return null

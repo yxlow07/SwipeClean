@@ -1,6 +1,18 @@
 package app.swipeclean.feature.grid
 
 import androidx.activity.compose.BackHandler
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Maximize2
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Heart
+import com.composables.icons.lucide.Check
+import app.swipeclean.ui.component.share
+import app.swipeclean.ui.component.MenuAction
+import app.swipeclean.ui.component.ContextMenu
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +74,7 @@ fun GridScreen(
     onBin: (List<MediaItem>) -> Unit,
     onUndo: () -> Unit,
     onFindSimilar: () -> Unit,
+    onLike: (List<MediaItem>) -> Unit,
     /** Set while photos are still being looked at. */
     status: String?,
     onBack: () -> Unit,
@@ -77,6 +90,10 @@ fun GridScreen(
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     val selecting = selected.isNotEmpty()
     BackHandler(selecting) { selected = emptySet() }
+    // Where the menu is open, if it is.
+    var menu by remember { mutableStateOf<IntOffset?>(null) }
+    var dragged by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     // The gesture handlers live as long as the grid, so they read through these.
     val shown by rememberUpdatedState(photos)
@@ -120,65 +137,94 @@ fun GridScreen(
         ) {
             SortOrder.entries.forEach { order -> Choice(order.label, order == sort) { onSort(order) } }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            state = state,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("grid")
-                .pinchColumns { step -> onColumns((cols + step).coerceIn(GRID_COLUMNS)) }
-                .selectByDrag(
-                    onTap = { point ->
-                        state.indexAt(point)?.let(shown::getOrNull)?.let { photo ->
-                            when {
-                                selected.isEmpty() -> onOpen(photo)
-                                photo.id in selected -> selected -= photo.id
-                                else -> selected += photo.id
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = state,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("grid")
+                    .pinchColumns { step -> onColumns((cols + step).coerceIn(GRID_COLUMNS)) }
+                    .selectByDrag(
+                        onTap = { point ->
+                            state.indexAt(point)?.let(shown::getOrNull)?.let { photo ->
+                                when {
+                                    selected.isEmpty() -> onOpen(photo)
+                                    photo.id in selected -> selected -= photo.id
+                                    else -> selected += photo.id
+                                }
                             }
-                        }
-                    },
-                    onStart = { point ->
-                        state.indexAt(point)?.let { index ->
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            anchor = index
-                            before = selected
+                        },
+                        onStart = { point ->
+                            state.indexAt(point)?.let { index ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                anchor = index
+                                before = selected
+                                dragged = false
+                                finger = point
+                                extend()
+                            }
+                        },
+                        onDrag = { point ->
+                            if (state.indexAt(point) != anchor) dragged = true
                             finger = point
                             extend()
-                        }
-                    },
-                    onDrag = { point ->
-                        finger = point
-                        extend()
-                        val height = state.layoutInfo.viewportSize.height
-                        scrollSpeed = when {
-                            anchor == null -> 0f
-                            point.y < edge -> -(edge - point.y) / 4
-                            point.y > height - edge -> (point.y - height + edge) / 4
-                            else -> 0f
-                        }
-                    },
-                    onEnd = {
-                        anchor = null
-                        scrollSpeed = 0f
-                    },
-                ),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(photos, key = { it.id }, contentType = { "photo" }) { photo ->
-                PhotoTile(
-                    photo,
-                    onClick = null,
-                    selected = photo.id in selected,
-                    modifier = Modifier
-                        .animateItem()
-                        .aspectRatio(1f)
-                        // Touch is handled by the grid; this is for screen readers.
-                        .semantics {
-                            onClick("Open") { onOpen(photo); true }
-                            onLongClick("Select") { selected += photo.id; true }
+                            val height = state.layoutInfo.viewportSize.height
+                            scrollSpeed = when {
+                                anchor == null -> 0f
+                                point.y < edge -> -(edge - point.y) / 4
+                                point.y > height - edge -> (point.y - height + edge) / 4
+                                else -> 0f
+                            }
                         },
+                        onEnd = {
+                            // Held and let go without dragging: show what can be done.
+                            if (anchor != null && !dragged) menu = finger.round()
+                            anchor = null
+                            scrollSpeed = 0f
+                        },
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(photos, key = { it.id }, contentType = { "photo" }) { photo ->
+                    PhotoTile(
+                        photo,
+                        onClick = null,
+                        selected = photo.id in selected,
+                        modifier = Modifier
+                            .animateItem()
+                            .aspectRatio(1f)
+                            // Touch is handled by the grid; this is for screen readers.
+                            .semantics {
+                                onClick("Open") { onOpen(photo); true }
+                                onLongClick("Select") { selected += photo.id; true }
+                            },
+                    )
+                }
+            }
+            menu?.let { at ->
+                val chosen = photos.filter { it.id in selected }
+                // Opened by this hold alone: closing the menu puts things back.
+                val fresh = before.isEmpty()
+                fun close() {
+                    menu = null
+                    if (fresh) selected = emptySet()
+                }
+                fun act(run: (List<MediaItem>) -> Unit) = {
+                    run(chosen)
+                    selected = emptySet()
+                }
+                ContextMenu(
+                    buildList {
+                        if (chosen.size == 1) add(MenuAction("Open", Lucide.Maximize2) { onOpen(chosen.single()) })
+                        if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.id } })
+                        add(MenuAction("Like", Lucide.Heart, onClick = act(onLike)))
+                        add(MenuAction("Share", Lucide.Share2, onClick = act { context.share(it) }))
+                        add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = act(onBin)))
+                    },
+                    onDismiss = ::close,
+                    at = at,
                 )
             }
         }

@@ -49,6 +49,7 @@ import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TopBar
+import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
@@ -138,7 +139,15 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     if (!library.loading && library.albums.isEmpty()) {
                         Message("No photos yet", "Photos you take or save will show up here as albums.", Modifier.weight(1f))
                     } else {
-                        AlbumGrid(library.albums, onOpen = { backStack.add(GridKey(it.id)) }, Modifier.weight(1f))
+                        val context = LocalContext.current
+                        AlbumGrid(
+                            library.albums,
+                            onOpen = { backStack.add(GridKey(it.id)) },
+                            onFindSimilar = { backStack.add(SimilarKey(it.id)) },
+                            onShare = { context.share(library.album(it.id)) },
+                            onBin = { model.binNow(library.album(it.id)) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     BottomBar(AlbumsKey, ::show)
                 }
@@ -190,6 +199,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             canUndo = model.canUndo,
                             onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
                             onBin = model::binAll,
+                            onLike = model::like,
                             onUndo = { model.undo() },
                             scrollTo = model.lastViewedId,
                             onSort = { order -> model.update { it.copy(sort = order) } },

@@ -50,3 +50,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - One app on the phone only: never install the debug copy there.
 - The plain spinning-icon loader looked bad to the owner; use the progress ring.
 - Videos belong in the app too, and motion ("live") photos should play.
+- Holding an album or a photo opens a menu of actions ("right click"); holding and dragging
+  still selects.
