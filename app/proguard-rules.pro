@@ -3,3 +3,6 @@
 -keep class com.google.protobuf.** { *; }
 -dontwarn com.google.mediapipe.**
 -dontwarn com.google.protobuf.**
+
+# MediaPipe logs through Flogger, which finds its caller by class name at run time.
+-keep class com.google.common.flogger.** { *; }

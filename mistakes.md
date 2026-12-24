@@ -27,3 +27,10 @@ Format: what happened, why, how to avoid it.
   `Files.delete` cannot remove a read-only folder on Windows.
 - **Avoid:** test a theory before writing it down. To fix a stuck build, clear the flag:
   `attrib -R "<build folder>\*" /S /D`, or delete the build folder from PowerShell.
+
+## 2026-12-24: The release build was broken for a whole milestone
+- **What happened:** finding similar photos failed in the minified release while debug and
+  all device tests passed.
+- **Why:** the shrinker renamed MediaPipe's logger, and the tests only run on debug.
+- **Avoid:** after adding or updating a library with native code or reflection, run its
+  feature in the release build.
