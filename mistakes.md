@@ -70,3 +70,5 @@ Format: what happened, why, how to avoid it.
   **Avoid:** test each edit on the default state first.
 - Tuned face detection on small pictures only; selfie-sized faces were never found.
   **Avoid:** test both extremes of size.
+- Called group photos working from counts, while square tiles cropped people out of them.
+  **Avoid:** look at the screen for what the user will see, with someone off-centre.

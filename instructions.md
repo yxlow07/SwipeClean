@@ -57,3 +57,5 @@ What the owner asked for. Update this file when an instruction is added or chang
   corrections are saved; a grid shows whole photos or face crops; only new photos are
   scanned. You choose which albums; the scan runs in the background.
 - When anything runs on a timer, check it every 2 minutes: errors, and is the output expected.
+- A photo with several faces belongs to each of those people, unless a face is too small to
+  see. The smallest size is a visual slider in Settings.

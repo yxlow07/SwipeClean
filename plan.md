@@ -342,4 +342,6 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - Two faces in one photo are two people unless you merge them.
 - At 30,000 faces on the desktop: placing 48 s over the whole scan, a full regroup 69 s. The
   phone will be slower; not measured.
-- **Not merged yet:** device tests have not passed since these changes (emulator broke).
+- Checked on the emulator: three photos of three people each gave each person all three
+  photos; the slider at maximum left only the large faces. 20 device tests passed.
+- A person's **Photos** view shows whole photos; square crops hid people at the sides.

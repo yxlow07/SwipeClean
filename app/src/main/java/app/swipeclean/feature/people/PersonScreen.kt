@@ -137,7 +137,8 @@ fun PersonScreen(
                 onHold = { at, fresh -> menu = at to fresh },
             ) { entry, isSelected, tileModifier ->
                 if (entry.face == null) {
-                    PhotoTile(entry.photo, onClick = null, selected = isSelected, modifier = tileModifier)
+                    // The whole photo: cropped to a square, whoever stands at the side would be lost.
+                    PhotoTile(entry.photo, onClick = null, selected = isSelected, scale = ContentScale.Fit, modifier = tileModifier)
                 } else {
                     FaceTile(crop(entry.face), isSelected, tileModifier)
                 }
