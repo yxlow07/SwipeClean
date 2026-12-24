@@ -26,3 +26,16 @@ Format: what happened, why, how to avoid it.
 - **Why:** both were writing to the same output folder.
 - **Avoid:** send command-line builds to `.cli-build/` with an init script. KSP needs that
   folder on the same drive as the project.
+
+## 2026-12-24: Test results taken while an old dialog was still open
+- **What happened:** the system confirmation dialog ignores Back, so later test steps ran
+  behind it and their results were meaningless.
+- **Why:** the script assumed the dialog had closed.
+- **Avoid:** check the foreground activity and the file's real state after every step.
+  After force-stopping the media provider, wait a few seconds before writing files.
+
+## 2026-12-24: The separate output folder did not fully stop the file locks
+- **What happened:** `Unable to delete directory` errors came back inside `.cli-build/`.
+- **Why:** not confirmed. A file watcher (Android Studio is open) or an old Gradle daemon
+  is the likely holder.
+- **Avoid:** run `./gradlew --stop`, delete the output folder and rebuild.

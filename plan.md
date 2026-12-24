@@ -28,24 +28,38 @@ This is the part Android constrains the most.
 - **Commit:** when you leave the album (or tap "Move to bin"), all staged photos move to
   the **Android system trash** in one request (at most 2000 per request). They then
   disappear from other gallery apps too.
-- **Dialogs:** Android asks you to confirm each such request. Granting the optional
-  "media management" access in Settings should remove the dialog (to be verified).
+- **Dialogs:** without extra access, Android asks you to confirm each trash, restore and
+  delete request. With the optional **media management** access (Settings) there is no
+  dialog.
 - **Timer:** starts when the move to system trash succeeds, not at the swipe. Staged photos
   never expire. Android's own expiry is read-only and typically 30 days, so app timers stay
   below that.
-- **Limit to know about:** the app cannot be relied on to delete in the background at the
-  exact minute. Expired photos are purged the next time you open the app, a notification
-  can remind you, and Android removes them at about 30 days regardless.
-- **Confirmations without media management access:** the purge, "Empty bin" and "Restore"
-  each need a system confirmation. Expired photos are offered as one "N photos expired,
-  delete now" action, never as a dialog thrown at you on launch.
+- **Expiry with media management:** a background job deletes expired photos, then checks
+  they are gone. Timing is approximate (Android may delay jobs). Anything missed is
+  retried, and also purged when you next open the app.
+- **Expiry without it:** expired photos are offered as one "N photos expired, delete now"
+  action, never as a dialog thrown at you on launch. Android removes them at about 30 days
+  regardless.
 - **If you decline a dialog**, the photos stay staged and the bin shows them as "not moved
   yet".
-- **All-files access (to be tested):** this is for personal use, so the app may ask for this
-  broad permission if testing shows it allows silent and background deletion. It would let
-  the app read and change every file in shared storage. It stays your choice.
 - **Restore** returns the photo from the trash. Nothing is copied into app storage, so
   uninstalling never loses a file that Android has not already expired.
+
+### Test results (Android 17 emulator, 2026-12-24)
+
+Test photos were created by `adb`, so the app did not own them.
+
+| Operation | No extra access | Media management | All-files access |
+|---|---|---|---|
+| Trash, restore, delete request from screen | dialog | no dialog | no dialog |
+| Direct change without a request | refused | refused | works |
+| List and thumbnail others' trashed photos | works | works | works |
+| Delete request from a delayed background job | not tested | works | not tested |
+
+So **all-files access is not needed** and the app does not ask for it. Media management
+worked with only `READ_MEDIA_IMAGES`; without that permission nothing can be listed.
+
+Not yet tested: your phone, a locked or dozing device, partial photo access.
 
 ## 4. Similarity sorting
 
@@ -178,8 +192,7 @@ app/src/main/java/.../swipeclean/
 These are the latest releases listed in the Maven repositories on 2026-12-24. They are
 **not yet proven to work together**; milestone 0 settles that.
 
-**Android versions:** minimum Android 11 (API 30), where system trash arrives. The
-no-dialog option needs Android 12. Compile and target API 37.
+**Android versions:** minimum Android 12 (API 31), where media management access arrives. Compile and target API 37.
 
 **Permissions:** `READ_MEDIA_IMAGES` (Android 13+), including partial access on 14+;
 `READ_EXTERNAL_STORAGE` up to Android 12; optional `MANAGE_MEDIA`; notifications
@@ -211,7 +224,7 @@ passes.
 | # | Branch | Delivers | Done when |
 |---|---|---|---|
 | 0 | `feature/scaffold` | Project, theme skeleton | Empty app builds and runs on the emulator |
-| 1 | `feature/media-access` | Permissions; trash, restore, delete spike | Each works on a real file, with and without media management access. Recorded: background behaviour; whether trashed photos the app does not own can be listed and thumbnailed; whether media management works with only `READ_MEDIA_IMAGES`; behaviour on an API 30 emulator image (to be installed) |
+| 1 | `feature/media-access` | Permissions; trash, restore, delete spike | Each works on a real file, with and without media management access. Recorded: background behaviour; whether trashed photos the app does not own can be listed and thumbnailed; whether media management works with only `READ_MEDIA_IMAGES` |
 | 2 | `feature/albums` | Albums and grid, date and size sorting | 5,000 photos scroll smoothly |
 | 3 | `feature/viewer` | Swipe, zoom, staging, undo | Staged photos survive the app being killed |
 | 4 | `feature/bin` | Commit, countdown, restore, expiry | Expired items are purged on next open (tested with a fake clock) |
