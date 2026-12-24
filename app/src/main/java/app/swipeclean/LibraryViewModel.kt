@@ -1,9 +1,12 @@
 package app.swipeclean
 
 import android.app.Application
+import android.app.PendingIntent
+import android.provider.MediaStore
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.swipeclean.core.bin.daysLeft
 import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.Album
@@ -11,16 +14,22 @@ import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.albumsOf
 import app.swipeclean.core.media.photoAccess
+import app.swipeclean.feature.bin.BinPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -35,62 +44,146 @@ data class Library(
         if (bucketId == null) items else items.filter { it.bucketId == bucketId }
 }
 
+/** What Android reports: photos in the library and photos in the trash. */
+private data class Device(
+    val images: List<MediaItem> = emptyList(),
+    val trashed: List<MediaItem> = emptyList(),
+    val loaded: Boolean = false,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
     private val access = MutableStateFlow(application.photoAccess())
+    private val silent = MutableStateFlow(MediaStore.canManageMedia(application))
 
     val photoAccess: StateFlow<PhotoAccess> = access
+
+    /** Whether Android lets the app trash and delete without asking each time. */
+    val canManageMedia: StateFlow<Boolean> = silent
 
     val settings: StateFlow<Settings?> =
         app.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val allImages = access.flatMapLatest { granted ->
-        if (granted == PhotoAccess.None) flowOf(emptyList()) else app.media.changes().map { app.media.images() }
-    }
+    private val device = access.flatMapLatest { granted ->
+        if (granted == PhotoAccess.None) flowOf(Device())
+        else app.media.changes().map { Device(app.media.images(), app.media.trashed(), loaded = true) }
+    }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    private val entries = app.bin.entries
 
     val library: StateFlow<Library> =
-        combine(allImages, app.database.bin().observeAll()) { images, bin ->
-            val binned = bin.mapTo(HashSet()) { it.mediaId }
-            val visible = images.filter { it.id !in binned }
-            Library(loading = false, items = visible, albums = albumsOf(visible))
+        combine(device, entries) { device, entries ->
+            val binned = entries.mapTo(HashSet()) { it.mediaId }
+            val visible = device.images.filter { it.id !in binned }
+            Library(loading = !device.loaded, items = visible, albums = albumsOf(visible))
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, Library())
 
-    /** The photo last shown full screen, so the grid can scroll back to it. */
-    var lastViewedId: Long? = null
+    /** Everything in the bin, soonest to expire first, then the ones not moved yet. */
+    val bin: StateFlow<List<BinPhoto>> =
+        combine(device, entries, settings.filterNotNull()) { device, entries, settings ->
+            val byId = (device.images + device.trashed).associateBy { it.id }
+            val now = System.currentTimeMillis()
+            entries.mapNotNull { entry ->
+                val photo = byId[entry.mediaId] ?: return@mapNotNull null
+                BinPhoto(photo, entry.trashedAt?.let { daysLeft(it, now, settings.retentionDays) })
+            }.sortedBy { it.daysLeft ?: Int.MAX_VALUE }
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Photos swiped away but not yet moved to the system trash. */
-    val staged: StateFlow<List<BinEntry>> = app.database.bin().observeAll()
-        .map { entries -> entries.filter { it.trashedAt == null } }
+    val staged: StateFlow<List<BinEntry>> = entries
+        .map { list -> list.filter { it.trashedAt == null } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Confirmation requests for the screen to launch. */
+    private val requestChannel = Channel<PendingIntent>(Channel.BUFFERED)
+    val requests = requestChannel.receiveAsFlow()
 
     /** Binned in this session, most recent last. */
     private val undoStack = mutableStateListOf<Long>()
     val canUndo: Boolean get() = undoStack.isNotEmpty()
 
-    fun bin(photo: MediaItem) {
-        undoStack += photo.id
-        viewModelScope.launch {
-            app.database.bin().upsert(
-                listOf(BinEntry(photo.id, photo.sizeBytes, photo.takenAt, stagedAt = System.currentTimeMillis())),
-            )
-        }
+    /** The photo last shown full screen, so the grid can scroll back to it. */
+    var lastViewedId: Long? = null
+
+    init {
+        // Photos restored or deleted elsewhere must leave the bin.
+        viewModelScope.launch { device.collect { reconcile() } }
+    }
+
+    fun bin(photo: MediaItem) = binAll(listOf(photo))
+
+    fun binAll(photos: List<MediaItem>) {
+        undoStack.addAll(photos.map { it.id })
+        viewModelScope.launch { app.bin.stage(photos) }
     }
 
     /** Takes back the last binned photo and returns its ID. */
     fun undo(): Long? {
         val id = undoStack.removeLastOrNull() ?: return null
-        viewModelScope.launch { app.database.bin().remove(listOf(id)) }
+        viewModelScope.launch { app.bin.unstage(listOf(id)) }
         return id
+    }
+
+    fun moveStagedToTrash() {
+        viewModelScope.launch {
+            val request = app.bin.moveRequest() ?: return@launch
+            undoStack.clear()
+            requestChannel.send(request)
+        }
+    }
+
+    /** Staged photos are only unrecorded; trashed ones need Android to move them back. */
+    fun restore(ids: Set<Long>) {
+        viewModelScope.launch {
+            val stagedIds = staged.value.map { it.mediaId }.filter { it in ids }
+            if (stagedIds.isNotEmpty()) app.bin.unstage(stagedIds)
+            app.bin.restoreRequest(ids)?.let { requestChannel.send(it) }
+        }
+    }
+
+    fun delete(ids: Set<Long>) {
+        viewModelScope.launch { app.bin.deleteRequest(ids)?.let { requestChannel.send(it) } }
+    }
+
+    /** Called after a request closes and whenever the library changes. */
+    fun reconcile() {
+        viewModelScope.launch {
+            if (access.value == PhotoAccess.All) app.bin.reconcile()
+        }
     }
 
     fun refreshAccess() {
         access.value = getApplication<Application>().photoAccess()
     }
 
+    fun onResume() {
+        refreshAccess()
+        silent.value = MediaStore.canManageMedia(getApplication())
+        reconcile()
+        purgeExpired()
+    }
+
     fun update(change: (Settings) -> Settings) {
         viewModelScope.launch { app.settings.update(change) }
+    }
+
+    /** Expired photos already requested, so a delete that fails is not retried in a loop. */
+    private val purgeRequested = mutableSetOf<Long>()
+
+    /** Deletes what expired while the app was closed, when that needs no dialog. */
+    private fun purgeExpired() {
+        if (access.value != PhotoAccess.All || !silent.value) return
+        viewModelScope.launch {
+            val days = settings.filterNotNull().first().retentionDays
+            app.bin.reconcile()
+            val expired = app.bin.expired(days) - purgeRequested
+            purgeRequested += expired
+            app.bin.deleteRequest(expired)?.let { requestChannel.send(it) }
+        }
     }
 }

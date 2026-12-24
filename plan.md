@@ -59,8 +59,11 @@ Test photos were created by `adb`, so the app did not own them.
 So **all-files access is not needed** and the app does not ask for it. Media management
 worked with only `READ_MEDIA_IMAGES`; without that permission nothing can be listed.
 
-Not yet tested: your phone, a locked or dozing device, partial photo access, deleting a
-photo that is already in the trash.
+Later, through the finished app with media management on: emptying the bin deleted trashed
+photos with no dialog, and a background job deleted expired, trashed photos with no screen
+open (first scheduled run; the 6-hour repeat was not observed).
+
+Not yet tested: your phone, a locked or dozing device, partial photo access.
 
 ### Purge safety rules
 
