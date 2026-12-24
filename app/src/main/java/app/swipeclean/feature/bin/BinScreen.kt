@@ -40,6 +40,8 @@ data class BinPhoto(val photo: MediaItem, val daysLeft: Int?) {
 fun BinScreen(
     photos: List<BinPhoto>,
     canManageMedia: Boolean,
+    /** With only some photos shared, the app cannot see what is in the system trash. */
+    partialAccess: Boolean,
     onMove: () -> Unit,
     onRestore: (Set<Long>) -> Unit,
     onDelete: (Set<Long>) -> Unit,
@@ -65,7 +67,11 @@ fun BinScreen(
             else "${photoCount(photos.size)}, ${formatSize(photos.sumOf { it.photo.sizeBytes })}",
         )
         if (photos.isEmpty()) {
-            Message("The bin is empty", "Swipe a photo up to put it here. You can restore it until its timer runs out.")
+            if (partialAccess) {
+                Message("The bin needs all photos", "You have shared only some photos. Nothing is lost: allow all photos in Android settings to see the bin again.")
+            } else {
+                Message("The bin is empty", "Swipe a photo up to put it here. You can restore it until its timer runs out.")
+            }
             return@Column
         }
         if (waiting > 0) Notice("${photoCount(waiting)} not moved yet", "Move to bin", onMove)

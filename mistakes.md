@@ -34,3 +34,11 @@ Format: what happened, why, how to avoid it.
 - **Why:** the shrinker renamed MediaPipe's logger, and the tests only run on debug.
 - **Avoid:** after adding or updating a library with native code or reflection, run its
   feature in the release build.
+
+## 2026-12-24: A library added network access to a photo app
+- **What happened:** the release APK requested `INTERNET`, though the app's own screen says
+  nothing leaves the phone.
+- **Why:** MediaPipe depends on Google's data-transport library, and manifest merging adds
+  its permissions silently. I had not looked at the built APK.
+- **Avoid:** after adding a dependency, list the APK's permissions with
+  `aapt2 dump permissions`.

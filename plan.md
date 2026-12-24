@@ -1,6 +1,6 @@
 # SwipeClean plan
 
-Status: **approved.** Building in milestone order.
+Status: **milestones 0 to 6 built and checked on the emulator.** Phone testing is next.
 
 ## 1. Decisions
 
@@ -84,17 +84,32 @@ alike. So:
 
 | Step | What | Catches |
 |---|---|---|
-| 1 | Perceptual hash (dHash) of a thumbnail | Exact and near-exact copies, resends |
-| 2 | MobileNetV3-Small image embedding, cosine similarity | Same scene, bursts, retakes |
-| 3 | Sharpness score (Laplacian variance) | Which shot in a group to keep; blurry photos |
+| 1 | Difference hash of a thumbnail | Lowers the bar for pictures with the same outline |
+| 2 | MobileNetV3-Small embedding, cosine similarity | Same scene, bursts, retakes |
+| 3 | Flat-image check, then pixel difference | Screenshots and documents: only near-identical copies |
+| 4 | Sharpness (Laplacian variance) | Rules blurred shots out of "Keep"; then the larger file wins |
 
-- Runs through MediaPipe Image Embedder. Raw LiteRT only if profiling shows a need.
-- Indexed in a resumable background job from small thumbnails. Results are cached by
-  media ID and modified date, stored as compact quantized vectors.
-- Comparison runs within an album or time window, not every photo against every other.
-- Output is a list of groups, biggest saving first. Each suggests one photo to keep and a
-  "Select the rest" action. **Nothing is ever deleted without your action.**
+- Runs through MediaPipe Image Embedder on the CPU.
+- Indexed from small thumbnails while the app is running; not after it is closed. Results
+  are saved batch by batch and reused until the file changes.
+- A photo joins a group only if it matches the group's first photo, so chains cannot form.
+- Output is a list of groups, biggest saving first. **Nothing is selected or deleted
+  without your action.**
 - XGBoost could later rank "likely to delete" from your own swipe history.
+
+### Measured thresholds
+
+Similarity needed: 0.72 for shots within two minutes of each other, 0.82 otherwise, 0.70
+when hashes match. Flat images must differ by at most 1.0 of 255 on average.
+
+| Test set | True copies found | Wrong groups |
+|---|---|---|
+| 50 photographs with edited copies | 55 of 58 | 0 |
+| 40 screenshots, chats, receipts, documents with 8 copies | 4 of 8 (resized resends missed) | 0 |
+
+Limits: edited copies are easier than real retakes, and the set has no two different
+photos of one place. Abstract, graphic-style images did form large wrong groups in an
+earlier synthetic test set, so check a group before using "Select the rest".
 
 ### Sort order in an album
 
@@ -106,6 +121,7 @@ alike. So:
 | Blur | Blurriest first |
 
 The viewer follows the chosen order, so you can sort by similarity and then swipe through.
+The order is fixed when the album opens: binning only removes photos from it.
 
 ## 5. Design
 
@@ -232,21 +248,32 @@ Measured on a release build on a physical phone, with a library of 5,000 photos.
 How: decode at display size only, preload neighbouring photos, stable list keys, no disk
 or database work on the main thread, R8, Baseline Profile, Macrobenchmark.
 
+### Measured so far (emulator, 5,000 photos, release build)
+
+| Measure | Result |
+|---|---|
+| Cold start to albums | 0.6 to 1.0 s |
+| Frame times | median 48 ms, the same as Android's own Settings app on this emulator, so meaningless |
+| Indexing 2,188 photos | under 40 s |
+| Install size (arm64) | 28 MB |
+
 ## 8. Milestones
 
 Each is a `feature/...` branch, merged into `main` with a merge commit once its check
 passes.
 
-| # | Branch | Delivers | Done when |
+| # | Branch | Delivers | State |
 |---|---|---|---|
-| 0 | `feature/scaffold` | Project, theme skeleton | Empty app builds and runs on the emulator |
-| 1 | `feature/media-access` | Permissions; trash, restore, delete spike | Each works on a real file, with and without media management access. Recorded: background behaviour; whether trashed photos the app does not own can be listed and thumbnailed; whether media management works with only `READ_MEDIA_IMAGES` |
-| 2 | `feature/albums` | Albums and grid, date and size sorting | 5,000 photos scroll smoothly |
-| 3 | `feature/viewer` | Swipe, zoom, staging, undo | Staged photos survive the app being killed |
-| 4 | `feature/bin` | Commit, countdown, restore, expiry | Expired items are purged on next open (tested with a fake clock) |
-| 5 | `feature/similar` | Indexing, groups, bulk select, similarity and blur sorting | Known duplicates and bursts group correctly; indexing target measured |
-| 6 | `feature/themes` | All themes, settings, accessibility | Every screen checked in every theme |
-| 7 | `feature/performance` | Baseline Profile, benchmarks | Section 7 targets measured and reported |
+| 0 | `feature/scaffold` | Project | Done |
+| 1 | `feature/media-access` | Trash and delete tests | Done on emulator |
+| 2 | `feature/albums` | Albums, grid, sorting | Done; scroll smoothness needs a phone |
+| 3 | `feature/viewer` | Swipe, zoom, staging, undo | Done |
+| 4 | `feature/bin` | Bin, timer, purge, settings | Done |
+| 5 | `feature/similar` | Indexing, groups, bulk select | Done |
+| 6 | `feature/themes` | Themes, large text | Done; TalkBack not tried |
+| 7 | `feature/performance` | Baseline Profile, Macrobenchmark | **Not started**; needs the phone |
+
+Not built: expiry notification.
 
 Milestone 1 comes before the UI on purpose: if trash behaves differently from section 3,
 the bin design changes while that is still cheap.
