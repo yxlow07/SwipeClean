@@ -18,6 +18,8 @@ private const val BURST_MILLIS = 120_000L
 private const val SIMILAR_WITH_SAME_HASH = 0.70f
 /** Flat images must be this close pixel for pixel: a copy or a resend, not just a layout. */
 private const val SAME_FLAT_IMAGE = 1.0f
+/** The model pays little attention to colour, so differently coloured pictures are ruled out. */
+const val SAME_COLOURS = 8f
 /** A shot this much softer than the best of its group is not worth keeping. */
 private const val CLEARLY_BLURRED = 0.5f
 private const val SAME_HASH_BITS = 6
@@ -70,7 +72,9 @@ fun groupSimilar(photos: List<MediaItem>, features: Map<Long, Features>): List<S
                     other.photo.takenAt - first.photo.takenAt <= BURST_MILLIS -> SIMILAR_IN_BURST
                     else -> SIMILAR
                 }
-                (j - i <= TIME_WINDOW || sameHash) && cosine(first, other) >= needed
+                (j - i <= TIME_WINDOW || sameHash) &&
+                    colourDistance(first.features.colour, other.features.colour) <= SAME_COLOURS &&
+                    cosine(first, other) >= needed
             }
             if (isMatch) {
                 members += other

@@ -86,7 +86,7 @@ alike. So:
 |---|---|---|
 | 1 | Difference hash of a thumbnail | Lowers the bar for pictures with the same outline |
 | 2 | MobileNetV3-Small embedding, cosine similarity | Same scene, bursts, retakes |
-| 3 | Flat-image check, then pixel difference | Screenshots and documents: only near-identical copies |
+| 3 | Colour check, flat-image check, pixel difference | Screenshots and documents: only near-identical copies |
 | 4 | Sharpness (Laplacian variance) | Rules blurred shots out of "Keep"; then the larger file wins |
 
 - Runs through MediaPipe Image Embedder on the CPU.
@@ -99,6 +99,7 @@ alike. So:
 
 ### Measured thresholds
 
+Photos whose colours differ (more than 8 on a coarse 4x4 colour grid) never match.
 Similarity needed: 0.72 for shots within two minutes of each other, 0.82 otherwise, 0.70
 when hashes match. Flat images must differ by at most 1.0 of 255 on average.
 
@@ -106,10 +107,11 @@ when hashes match. Flat images must differ by at most 1.0 of 255 on average.
 |---|---|---|
 | 50 photographs with edited copies | 55 of 58 | 0 |
 | 40 screenshots, chats, receipts, documents with 8 copies | 4 of 8 (resized resends missed) | 0 |
+| 600 graphic-style images with retakes | 196 of 227 | 0 |
 
 Limits: edited copies are easier than real retakes, and the set has no two different
-photos of one place. Abstract, graphic-style images did form large wrong groups in an
-earlier synthetic test set, so check a group before using "Select the rest".
+photos of one place. Before the colour check, graphic-style images formed large wrong
+groups, so it is still worth a glance at a group before using "Select the rest".
 
 ### Sort order in an album
 
@@ -254,7 +256,7 @@ or database work on the main thread, R8, Baseline Profile, Macrobenchmark.
 |---|---|
 | Cold start to albums | 0.6 to 1.0 s |
 | Frame times | median 48 ms, the same as Android's own Settings app on this emulator, so meaningless |
-| Indexing 2,188 photos | under 40 s |
+| Indexing and grouping 5,652 photos from nothing | about 110 s |
 | Install size (arm64) | 28 MB |
 
 ## 8. Milestones

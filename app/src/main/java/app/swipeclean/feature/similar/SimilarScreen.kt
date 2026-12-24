@@ -62,7 +62,11 @@ fun SimilarScreen(
             groups == null -> Message("Comparing photos", "This happens on your phone and only takes long the first time.", Modifier.weight(1f))
             groups.isEmpty() -> Message(
                 if (complete) "No look-alikes" else "Nothing alike yet",
-                if (complete) "Every photo here is different enough from the others." else "Some photos have not been compared yet.",
+                when {
+                    complete -> "Every photo here is different enough from the others."
+                    progress != null -> "Groups appear once the photos have been compared."
+                    else -> "No groups among the photos compared so far."
+                },
                 Modifier.weight(1f),
             )
             else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -75,6 +79,16 @@ fun SimilarScreen(
                     )
                 }
             }
+        }
+        val emptied = groups.orEmpty().count { group -> group.photos.all { it.id in picked } }
+        if (emptied > 0) {
+            Text(
+                if (emptied == 1) "Every photo in 1 group is selected. None of it will be kept."
+                else "Every photo in $emptied groups is selected. None of them will be kept.",
+                style = Type.label,
+                color = Theme.colors.bin,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         if (selected.isNotEmpty() || canUndo) {
             Row(

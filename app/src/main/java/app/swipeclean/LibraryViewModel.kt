@@ -68,7 +68,6 @@ data class AlbumPhotos(val bucketId: Long?, val photos: List<MediaItem>)
 data class SimilarGroups(val bucketId: Long?, val groups: List<SimilarGroup>, val complete: Boolean)
 
 private const val CHANGE_PAUSE_MILLIS = 300L
-private const val REGROUP_PAUSE_MILLIS = 2_000L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,8 +84,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         app.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** What Android reports. Null until it has been read; a failed read keeps the last one. */
+    /** Goes up when the set of shared photos may have changed. */
+    private val selection = MutableStateFlow(0)
+
     /** What Android reports. A failed read keeps the last result. */
-    private val device = access.flatMapLatest { granted ->
+    private val device = combine(access, selection) { granted, _ -> granted }.flatMapLatest { granted ->
         if (granted == PhotoAccess.None) flowOf(Snapshot(emptyList(), emptyList()))
         else app.media.changes()
             .conflate()
@@ -146,7 +148,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     /** Features as of the last finished run, so an order does not shift under the user's finger. */
     private val settledFeatures = combine(features, indexing) { found, progress -> found to (progress == null) }
-        .scan(emptyMap<Long, Features>()) { last, (found, settled) -> if (settled) found else last }
+        // What is already known counts at once; after that, only finished runs.
+        .scan(null as Map<Long, Features>?) { last, (found, settled) -> if (settled || last == null) found else last }
+        .filterNotNull()
         .distinctUntilChanged()
 
     /**
@@ -179,18 +183,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Look-alikes in the open album, or in the whole library. */
+    /**
+     * Look-alikes in the open album, or in the whole library. Groups do not move while
+     * photos are being compared, so a tap always lands on what was seen.
+     */
     val similar: StateFlow<SimilarGroups?> =
-        combine(openBucket.filterNotNull(), library, features) { open, library, found ->
-            Triple(open.bucketId, library.album(open.bucketId), found)
+        combine(openBucket.filterNotNull(), library, settledFeatures) { open, library, found ->
+            val photos = library.album(open.bucketId)
+            val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt }
+            SimilarGroups(open.bucketId, groupSimilar(photos, found), complete)
         }
             .conflate()
-            .transform { (bucketId, photos, found) ->
-                val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt }
-                emit(SimilarGroups(bucketId, groupSimilar(photos, found), complete))
-                // While photos are still being looked at, regroup now and then rather than constantly.
-                if (indexing.value != null) delay(REGROUP_PAUSE_MILLIS)
-            }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -260,6 +263,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshAccess() {
         access.value = getApplication<Application>().photoAccess()
+        if (access.value == PhotoAccess.Selected) selection.value++
     }
 
     fun onResume() {

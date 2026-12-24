@@ -53,6 +53,8 @@ class Features(
     val embedding: ByteArray,
     /** A small grey copy, kept only for flat images such as screenshots. Otherwise empty. */
     val flat: ByteArray,
+    /** Coarse colour of each part of the picture, ignoring brightness. */
+    val colour: ByteArray,
 )
 
 data class Stamp(val mediaId: Long, val modifiedAt: Long)
