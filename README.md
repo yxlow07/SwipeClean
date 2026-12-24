@@ -1,23 +1,66 @@
 # SwipeClean
 
 An Android gallery for clearing out photos quickly: swipe up to bin a photo, group
-look-alikes, and remove them in bulk. Binned photos are deleted after a timer.
+look-alikes, and remove them in bulk. Binned photos are deleted after a timer. Everything
+runs on the phone. The app does not have the network permission; a usage-statistics
+uploader that comes with MediaPipe is blocked by removing it.
 
-**Status: in development.** See [plan.md](plan.md).
+**Status:** version 0.1 works on an Android 17 emulator. Not yet tried on a real phone, so
+speed is unmeasured. See [plan.md](plan.md).
 
-## Planned features
-- Albums and photo grid
-- Full-screen viewer with swipe-to-bin and undo
-- Grouping of duplicates and similar shots, processed on the device
-- Bin with a countdown and restore
-- Light, dark, black and wallpaper-based themes
+## What it does
+- Albums and a photo grid, sorted by date, size, similarity or blur
+- Full-screen viewer: swipe up to bin, down to go back, sideways to browse, pinch to zoom
+- **Similar:** groups look-alikes and suggests one to keep. Nothing is selected for you
+- Bin with a countdown (3, 7, 14 or 28 days), restore, and undo
+- Light, dark, black and wallpaper themes, four accents
+
+Android 12 or newer.
+
+## Build and install
+Needs Android Studio (its bundled JDK) and Android SDK 37.1.
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew :app:assembleRelease
+adb install -r app\build\outputs\apk\release\app-arm64-v8a-release.apk
+```
+
+Always update with `install -r`. Uninstalling loses the bin's records; binned photos then
+stay in Android's trash until it expires them.
+
+To skip Android's confirmation dialogs and let expired photos be deleted in the
+background, turn on **media management** from the app's Settings.
+
+## Test
+```powershell
+.\gradlew :app:testDebugUnitTest
+$env:ANDROID_SERIAL = "emulator-5554"   # device tests refuse to run on a real phone
+.\gradlew :app:connectedDebugAndroidTest
+```
+
+Debug builds install as a separate app (`app.swipeclean.debug`) and offer a one-minute bin
+timer. Check anything that uses a native library in the release build too.
+
+If a build fails with `Unable to delete directory`, some folders under `app\build` have
+been flagged read-only. Run `attrib -R "app\build\*" /S /D`, or delete `app\build`.
+
+## Layout
+```
+app/src/main/java/app/swipeclean/
+  core/media/    MediaStore access
+  core/bin/      bin rules, repository, background purge
+  core/similar/  indexing and grouping
+  core/data/     Room database and settings
+  ui/            theme and shared components
+  feature/       one folder per screen
+```
 
 ## Project files
 | File | Purpose |
 |---|---|
-| `plan.md` | Design, architecture and milestones |
+| `plan.md` | Design, decisions, test results and milestones |
 | `instructions.md` | The owner's requirements |
 | `mistakes.md` | Mistakes made and how to avoid them |
 
-## Building
-Not buildable yet. Build steps will be added with milestone 0.
+The Schibsted Grotesk font is under the SIL Open Font License (`licenses/`).

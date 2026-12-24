@@ -133,6 +133,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     BinScreen(
                         photos = photos,
                         canManageMedia = silent,
+                        partialAccess = access == PhotoAccess.Selected,
                         onMove = model::moveStagedToTrash,
                         onRestore = model::restore,
                         onDelete = model::delete,
