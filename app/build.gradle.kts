@@ -1,0 +1,88 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+}
+
+android {
+    namespace = "app.swipeclean"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
+
+    defaultConfig {
+        applicationId = "app.swipeclean"
+        minSdk = 30
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Personal use: signed with the local debug key so it can be installed directly.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures { compose = true }
+
+    // One APK per CPU type: arm64 for phones, x86_64 for the emulator.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+        }
+    }
+
+    // Embedding runs on the CPU, so the GPU delegate is not shipped.
+    packaging { jniLibs.excludes += "**/libLiteRtClGlAccelerator.so" }
+
+    // The model is memory-mapped, so it must stay uncompressed.
+    androidResources { noCompress += "tflite" }
+}
+
+room3 { schemaDirectory("$projectDir/schemas") }
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.animation)
+    implementation(libs.unstyled)
+    implementation(libs.lucide)
+    implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.viewmodel.navigation3)
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
+    implementation(libs.coil.compose)
+    implementation(libs.telephoto)
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.sqlite.bundled)
+    implementation(libs.datastore)
+    implementation(libs.work)
+    implementation(libs.mediapipe.vision)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.test)
+    androidTestImplementation(libs.test.ext)
+    androidTestImplementation(libs.test.runner)
+    debugImplementation(libs.compose.test.manifest)
+}

@@ -1,0 +1,54 @@
+package app.swipeclean.core.data
+
+import android.content.Context
+import androidx.room3.Dao
+import androidx.room3.Database
+import androidx.room3.Entity
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.room3.Upsert
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+
+/** A photo the user swiped away. [trashedAt] stays null until Android has moved it to the trash. */
+@Entity(tableName = "bin")
+data class BinEntry(
+    @PrimaryKey val mediaId: Long,
+    val sizeBytes: Long,
+    val stagedAt: Long,
+    val trashedAt: Long? = null,
+)
+
+@Dao
+interface BinDao {
+    @Query("SELECT * FROM bin ORDER BY stagedAt DESC")
+    fun observeAll(): Flow<List<BinEntry>>
+
+    @Query("SELECT * FROM bin")
+    suspend fun all(): List<BinEntry>
+
+    @Upsert
+    suspend fun upsert(entries: List<BinEntry>)
+
+    @Query("UPDATE bin SET trashedAt = :at WHERE mediaId IN (:ids)")
+    suspend fun markTrashed(ids: List<Long>, at: Long)
+
+    @Query("DELETE FROM bin WHERE mediaId IN (:ids)")
+    suspend fun remove(ids: List<Long>)
+}
+
+@Database(entities = [BinEntry::class], version = 1)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun bin(): BinDao
+
+    companion object {
+        fun open(context: Context): AppDatabase = Room
+            .databaseBuilder<AppDatabase>(context, context.getDatabasePath("swipeclean.db").absolutePath)
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+    }
+}
