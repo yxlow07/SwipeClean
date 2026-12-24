@@ -15,8 +15,15 @@ import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.MediaUnavailableException
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.Snapshot
+import app.swipeclean.core.media.SortOrder
 import app.swipeclean.core.media.albumsOf
 import app.swipeclean.core.media.photoAccess
+import app.swipeclean.core.media.sorted
+import app.swipeclean.core.similar.Progress
+import app.swipeclean.core.similar.SimilarGroup
+import app.swipeclean.core.similar.byBlur
+import app.swipeclean.core.similar.bySimilarity
+import app.swipeclean.core.similar.groupSimilar
 import app.swipeclean.feature.bin.BinPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -47,6 +55,12 @@ data class Library(
     fun album(bucketId: Long?): List<MediaItem> =
         if (bucketId == null) items else items.filter { it.bucketId == bucketId }
 }
+
+private data class OpenBucket(val bucketId: Long?)
+
+data class AlbumPhotos(val bucketId: Long?, val photos: List<MediaItem>)
+
+data class SimilarGroups(val bucketId: Long?, val groups: List<SimilarGroup>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -103,9 +117,47 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val requestChannel = Channel<PendingIntent>(Channel.BUFFERED)
     val requests = requestChannel.receiveAsFlow()
 
-    /** Binned in this session, most recent last. */
-    private val undoStack = mutableStateListOf<Long>()
+    /** Binned in this session, most recent last. Photos binned together are undone together. */
+    private val undoStack = mutableStateListOf<List<Long>>()
     val canUndo: Boolean get() = undoStack.isNotEmpty()
+
+    private val features = app.database.features().observeAll()
+        .map { list -> list.associateBy { it.mediaId } }
+
+    val indexing: StateFlow<Progress?> = app.indexer.progress
+
+    /** The album being looked at. */
+    private val openBucket = MutableStateFlow<OpenBucket?>(null)
+
+    /** Its photos in the chosen order, so the grid and the viewer always agree. */
+    val openAlbum: StateFlow<AlbumPhotos?> =
+        combine(openBucket.filterNotNull(), library, settings.filterNotNull(), features) { open, library, settings, features ->
+            val photos = library.album(open.bucketId)
+            val ordered = when (settings.sort) {
+                SortOrder.Similar -> photos.bySimilarity(features)
+                SortOrder.Blurriest -> photos.byBlur(features)
+                else -> photos.sorted(settings.sort)
+            }
+            AlbumPhotos(open.bucketId, ordered)
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Look-alikes in the open album, or in the whole library. */
+    val similar: StateFlow<SimilarGroups?> =
+        combine(openBucket.filterNotNull(), library, features) { open, library, features ->
+            SimilarGroups(open.bucketId, groupSimilar(library.album(open.bucketId), features))
+        }
+            .conflate()
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun open(bucketId: Long?) {
+        openBucket.value = OpenBucket(bucketId)
+    }
+
+    /** Looks at any photos in the album that have not been looked at yet. */
+    fun index(bucketId: Long?) = app.indexer.start(library.value.album(bucketId))
 
     /** The photo last shown full screen, so the grid can scroll back to it. */
     var lastViewedId: Long? = null
@@ -118,15 +170,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun bin(photo: MediaItem) = binAll(listOf(photo))
 
     fun binAll(photos: List<MediaItem>) {
-        undoStack.addAll(photos.map { it.id })
+        undoStack += photos.map { it.id }
         viewModelScope.launch { app.bin.stage(photos) }
     }
 
-    /** Takes back the last binned photo and returns its ID. */
+    /** Takes back what was binned last and returns the first of those IDs. */
     fun undo(): Long? {
-        val id = undoStack.removeLastOrNull() ?: return null
-        viewModelScope.launch { app.bin.unstage(listOf(id)) }
-        return id
+        val ids = undoStack.removeLastOrNull() ?: return null
+        viewModelScope.launch { app.bin.unstage(ids) }
+        return ids.firstOrNull()
     }
 
     fun moveStagedToTrash() {

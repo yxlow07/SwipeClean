@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,14 +28,15 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.swipeclean.core.data.Settings
+import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.PhotoAccess
-import app.swipeclean.core.media.sorted
 import app.swipeclean.feature.albums.AlbumGrid
 import app.swipeclean.feature.bin.BinScreen
 import app.swipeclean.feature.grid.GridScreen
 import app.swipeclean.feature.permission.PermissionScreen
 import app.swipeclean.feature.permission.SelectedOnlyNotice
 import app.swipeclean.feature.settings.SettingsScreen
+import app.swipeclean.feature.similar.SimilarScreen
 import app.swipeclean.feature.viewer.ViewerScreen
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.IconAction
@@ -59,6 +59,10 @@ data object BinKey : NavKey
 @Serializable
 data object SettingsKey : NavKey
 
+/** [bucketId] is null for the whole library. */
+@Serializable
+data class SimilarKey(val bucketId: Long?) : NavKey
+
 @Serializable
 data class ViewerKey(val bucketId: Long, val photoId: Long) : NavKey
 
@@ -80,12 +84,13 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     val backStack = rememberNavBackStack(AlbumsKey)
     fun back() {
         if (backStack.size <= 1) return
-        // Leaving an album is the moment to move the swiped photos to the system trash.
-        if (backStack.last() is GridKey) model.moveStagedToTrash()
+        // Leaving an album is the moment to move the binned photos to the system trash.
+        if (backStack.last().holdsStagedPhotos) model.moveStagedToTrash()
         backStack.removeAt(backStack.lastIndex)
     }
     /** The bottom bar switches between top-level screens, with albums underneath. */
     fun show(key: NavKey) {
+        if (backStack.any { it.holdsStagedPhotos }) model.moveStagedToTrash()
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         if (key != AlbumsKey) backStack.add(key)
     }
@@ -142,38 +147,77 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                 }
             }
             entry<GridKey> { key ->
-                val photos = remember(library.items, settings.sort) {
-                    library.album(key.bucketId).sorted(settings.sort)
+                val album = openAlbum(model, key.bucketId)
+                val progress by model.indexing.collectAsStateWithLifecycle()
+                if (album != null) {
+                    if (settings.sort.needsFeatures) {
+                        LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
+                    }
+                    GridScreen(
+                        title = album.firstOrNull()?.bucketName ?: "Album",
+                        photos = album,
+                        sort = settings.sort,
+                        scrollTo = model.lastViewedId,
+                        onSort = { order -> model.update { it.copy(sort = order) } },
+                        onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
+                        onFindSimilar = { backStack.add(SimilarKey(key.bucketId)) },
+                        status = progress?.takeIf { settings.sort.needsFeatures }
+                            ?.let { "Looking at photos, ${it.done} of ${it.total}" },
+                        onBack = ::back,
+                    )
                 }
-                GridScreen(
-                    title = photos.firstOrNull()?.bucketName ?: "Album",
-                    photos = photos,
-                    sort = settings.sort,
-                    scrollTo = model.lastViewedId,
-                    onSort = { order -> model.update { it.copy(sort = order) } },
-                    onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
-                    onBack = ::back,
-                )
             }
             entry<ViewerKey> { key ->
-                val photos = remember(library.items, settings.sort) {
-                    library.album(key.bucketId).sorted(settings.sort)
-                }
+                val album = openAlbum(model, key.bucketId)
                 val staged by model.staged.collectAsStateWithLifecycle()
-                ViewerScreen(
-                    photos = photos,
-                    startId = key.photoId,
-                    stagedCount = staged.size,
-                    stagedBytes = staged.sumOf { it.sizeBytes },
-                    canUndo = model.canUndo,
-                    onBin = model::bin,
-                    onUndo = model::undo,
-                    onViewed = { model.lastViewedId = it },
-                    onClose = ::back,
-                )
+                if (album != null) {
+                    ViewerScreen(
+                        photos = album,
+                        startId = key.photoId,
+                        stagedCount = staged.size,
+                        stagedBytes = staged.sumOf { it.sizeBytes },
+                        canUndo = model.canUndo,
+                        onBin = model::bin,
+                        onUndo = model::undo,
+                        onViewed = { model.lastViewedId = it },
+                        onClose = ::back,
+                    )
+                }
+            }
+            entry<SimilarKey> { key ->
+                val result by model.similar.collectAsStateWithLifecycle()
+                val progress by model.indexing.collectAsStateWithLifecycle()
+                LaunchedEffect(key.bucketId, library.items.size) {
+                    model.open(key.bucketId)
+                    if (!library.loading) model.index(key.bucketId)
+                }
+                Column(Modifier.fillMaxSize()) {
+                    SimilarScreen(
+                        title = "Similar",
+                        groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
+                        progress = progress,
+                        canUndo = model.canUndo,
+                        onBin = model::binAll,
+                        onUndo = { model.undo() },
+                        modifier = Modifier.weight(1f),
+                        // From the bottom bar this is a top-level screen with no back arrow.
+                        onBack = if (key.bucketId == null) null else ::back,
+                    )
+                    if (key.bucketId == null) BottomBar(key, ::show)
+                }
             }
         },
     )
+}
+
+private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey
+
+/** The photos of an album in the chosen order, or null while they are being sorted. */
+@Composable
+private fun openAlbum(model: LibraryViewModel, bucketId: Long): List<MediaItem>? {
+    LaunchedEffect(bucketId) { model.open(bucketId) }
+    val album by model.openAlbum.collectAsStateWithLifecycle()
+    return album?.takeIf { it.bucketId == bucketId }?.photos
 }
 
 @Composable
@@ -183,6 +227,7 @@ private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Choice("Albums", current == AlbumsKey) { onSelect(AlbumsKey) }
+        Choice("Similar", current is SimilarKey) { onSelect(SimilarKey(null)) }
         Choice("Bin", current == BinKey) { onSelect(BinKey) }
     }
 }

@@ -8,9 +8,13 @@ import app.swipeclean.core.data.SettingsStore
 import app.swipeclean.core.media.MediaSource
 import app.swipeclean.core.media.ThumbnailFetcher
 import app.swipeclean.core.media.ThumbnailKeyer
+import app.swipeclean.core.similar.Indexer
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** Holds the single instance of each shared object. */
 class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
@@ -18,6 +22,9 @@ class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
     val database by lazy { AppDatabase.open(this) }
     val settings by lazy { SettingsStore(this) }
     val bin by lazy { BinRepository(database.bin(), media) }
+    val indexer by lazy {
+        Indexer(this, database.features(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
 
     override fun onCreate() {
         super.onCreate()

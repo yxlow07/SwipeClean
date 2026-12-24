@@ -1,7 +1,10 @@
 package app.swipeclean.core.media
 
 enum class SortOrder(val label: String) {
-    Newest("Newest"), Oldest("Oldest"), Largest("Largest")
+    Newest("Newest"), Oldest("Oldest"), Largest("Largest"), Similar("Similar"), Blurriest("Blurriest");
+
+    /** These need the photos to have been looked at first. */
+    val needsFeatures get() = this == Similar || this == Blurriest
 }
 
 data class Album(
@@ -21,10 +24,12 @@ fun albumsOf(items: List<MediaItem>): List<Album> = items
     }
     .sortedByDescending { it.cover.takenAt }
 
+/** The orders that only need what Android already knows. The others are in core/similar. */
 fun List<MediaItem>.sorted(order: SortOrder): List<MediaItem> = when (order) {
     SortOrder.Newest -> sortedByDescending { it.takenAt }
     SortOrder.Oldest -> sortedBy { it.takenAt }
     SortOrder.Largest -> sortedByDescending { it.sizeBytes }
+    SortOrder.Similar, SortOrder.Blurriest -> sortedByDescending { it.takenAt }
 }
 
 /** "1.2 GB", "340 MB", "12 KB". */
