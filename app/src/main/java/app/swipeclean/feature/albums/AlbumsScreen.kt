@@ -18,7 +18,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.formatSize
-import app.swipeclean.core.media.photoCount
+import app.swipeclean.core.media.itemCount
 import app.swipeclean.core.media.thumbnail
 import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.theme.Theme
@@ -46,7 +46,7 @@ fun AlbumGrid(albums: List<Album>, onOpen: (Album) -> Unit, modifier: Modifier =
                 )
                 Text(album.name, style = Type.body, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
                 Text(
-                    "${photoCount(album.count)}, ${formatSize(album.sizeBytes)}",
+                    "${itemCount(album.count, album.hasVideo)}, ${formatSize(album.sizeBytes)}",
                     style = Type.label,
                     color = Theme.colors.muted,
                     maxLines = 1,

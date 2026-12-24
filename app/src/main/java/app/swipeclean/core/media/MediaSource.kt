@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.database.ContentObserver
 import android.database.Cursor
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -15,7 +16,10 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
-private val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+// Photos and videos together. Requests need each one's own collection, see [uris].
+private val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+private const val PHOTOS_AND_VIDEOS =
+    "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
 
 /** Liked photos are moved here, where every gallery app can see them. */
 const val LIKED_ALBUM = "SwipeClean Liked"
@@ -27,6 +31,8 @@ private val projection = arrayOf(
     MediaColumns.SIZE,
     MediaColumns.DATE_TAKEN,
     MediaColumns.DATE_MODIFIED,
+    MediaStore.Files.FileColumns.MEDIA_TYPE,
+    MediaColumns.DURATION,
 )
 
 class MediaUnavailableException : RuntimeException("Android could not read the photo library")
@@ -47,30 +53,48 @@ class MediaSource(private val resolver: ContentResolver) : PhotoLibrary {
                 trySend(Unit)
             }
         }
-        resolver.registerContentObserver(collection, true, observer)
+        // Changes are announced on the photo and video collections, not on the combined one.
+        resolver.registerContentObserver(MediaStore.AUTHORITY_URI, true, observer)
         trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate()
 
-    override fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent =
-        MediaStore.createTrashRequest(resolver, ids.map(::mediaUri), trashed)
+    override suspend fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent =
+        MediaStore.createTrashRequest(resolver, uris(ids).values, trashed)
 
-    override fun deleteRequest(ids: List<Long>): PendingIntent =
-        MediaStore.createDeleteRequest(resolver, ids.map(::mediaUri))
+    override suspend fun deleteRequest(ids: List<Long>): PendingIntent =
+        MediaStore.createDeleteRequest(resolver, uris(ids).values)
 
-    /** Android's permission to change these photos, asked for before [moveToLiked]. */
-    fun writeRequest(ids: List<Long>): PendingIntent =
-        MediaStore.createWriteRequest(resolver, ids.map(::mediaUri))
+    /** Android's permission to change these, asked for before [moveToLiked]. */
+    suspend fun writeRequest(ids: List<Long>): PendingIntent =
+        MediaStore.createWriteRequest(resolver, uris(ids).values)
+
+    /** The address of each in its own collection, which is what requests accept. */
+    private suspend fun uris(ids: List<Long>): Map<Long, Uri> = withContext(Dispatchers.IO) {
+        val args = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaColumns._ID} IN (${ids.joinToString(",")})")
+        }
+        val columns = arrayOf(MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE)
+        val cursor = resolver.query(collection, columns, args, null) ?: throw MediaUnavailableException()
+        cursor.use {
+            buildMap { while (it.moveToNext()) put(it.getLong(0), mediaUri(it.getLong(0), typeOf(it.getInt(1)))) }
+        }
+    }
+
+    private fun typeOf(mediaType: Int): MediaType =
+        if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) MediaType.Video else MediaType.Image
 
     /** Moves photos into the liked folder and returns the ones that moved. */
     suspend fun moveToLiked(ids: List<Long>): List<Long> = withContext(Dispatchers.IO) {
         val folder = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, "Pictures/$LIKED_ALBUM/") }
-        ids.filter { id -> runCatching { resolver.update(mediaUri(id), folder, null, null) > 0 }.getOrDefault(false) }
+        uris(ids).filter { (_, uri) -> runCatching { resolver.update(uri, folder, null, null) > 0 }.getOrDefault(false) }.keys.toList()
     }
 
     private suspend fun query(trashMatch: Int): List<MediaItem> = withContext(Dispatchers.IO) {
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, trashMatch)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, PHOTOS_AND_VIDEOS)
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaColumns.DATE_MODIFIED} DESC")
         }
         // A null cursor means the query failed. It must never be read as "no photos".
@@ -90,6 +114,8 @@ class MediaSource(private val resolver: ContentResolver) : PhotoLibrary {
                     sizeBytes = cursor.getLong(3),
                     takenAt = if (taken > 0) taken else cursor.getLong(5) * 1000,
                     modifiedAt = cursor.getLong(5),
+                    type = typeOf(cursor.getInt(6)),
+                    durationMillis = cursor.getLong(7),
                 ),
             )
         }
