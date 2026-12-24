@@ -86,3 +86,15 @@ dependencies {
     androidTestImplementation(libs.test.runner)
     debugImplementation(libs.compose.test.manifest)
 }
+
+// Device tests create, trash and delete media, and uninstall the app afterwards.
+// They may only run on an emulator, never on a real phone with real photos.
+tasks.configureEach {
+    if (name.startsWith("connected")) {
+        doFirst {
+            check(System.getenv("ANDROID_SERIAL")?.startsWith("emulator-") == true) {
+                "Set ANDROID_SERIAL to an emulator (e.g. emulator-5554) before running device tests."
+            }
+        }
+    }
+}
