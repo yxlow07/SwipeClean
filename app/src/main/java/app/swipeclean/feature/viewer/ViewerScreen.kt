@@ -176,7 +176,7 @@ private fun BinButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .background(Theme.colors.bin),
         indication = LocalIndication.current,
     ) {
-        UnstyledIcon(Lucide.Trash2, contentDescription = "Bin", modifier = Modifier.size(12.dp), tint = Theme.colors.onAccent)
+        UnstyledIcon(Lucide.Trash2, contentDescription = "Bin", modifier = Modifier.size(20.dp), tint = Theme.colors.onAccent)
     }
 }
 
