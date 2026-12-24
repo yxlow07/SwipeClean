@@ -36,5 +36,9 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Double tap likes a photo and **moves** it into its own album ("SwipeClean Liked").
 - Album titles and photo counts must never be covered by rounded corners.
 - The bin control is a red half circle with a trash icon, at the bottom of the viewer where
-  the "Bin" button was. There is also one at the top, where binned photos are counted.
+  the "Bin" button was. Only at the bottom, none at the top. No Like button (double tap likes).
+- The photo keeps a margin and never runs into the top or bottom bar.
+- A red tint on the photo grows as it is swiped up.
+- After binning, the next photo is shown.
 - Swipe up moves the photo straight up, and bins it once half of it is gone.
+- The bin half circle takes at least 60% of the width, with the icon only: no words or numbers.

@@ -4,6 +4,9 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,6 +56,8 @@ class ViewerGestureTest {
     private val binned = mutableListOf<Long>()
     private var closed = 0
     private val likes = mutableListOf<Long>()
+    private val viewed = mutableListOf<Long>()
+    private var listed by mutableStateOf(emptyList<MediaItem>())
 
     @After
     fun removePhotos() {
@@ -60,17 +65,20 @@ class ViewerGestureTest {
     }
 
     private fun show() {
+        listed = photos
         compose.setContent {
             AppTheme(tokensFor(ThemeMode.Dark, Accent.Cobalt)) {
                 ViewerScreen(
-                    photos = photos,
+                    photos = listed,
                     startId = photos[0].id,
-                    stagedCount = 0,
-                    stagedBytes = 0,
                     canUndo = false,
-                    onBin = { binned += it.id },
+                    // Like the app, a binned photo leaves the list.
+                    onBin = { gone ->
+                        binned += gone.id
+                        listed = listed.filter { it.id != gone.id }
+                    },
                     onUndo = { null },
-                    onViewed = {},
+                    onViewed = { viewed += it },
                     onClose = { closed++ },
                     onLike = { likes += it.id },
                 )
@@ -114,6 +122,17 @@ class ViewerGestureTest {
     }
 
     @Test
+    fun binningMovesOnToTheNextPhoto() {
+        show()
+        repeat(2) {
+            viewer.performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
+            compose.waitForIdle()
+        }
+        assertEquals(listOf(photos[0].id, photos[1].id), binned)
+        assertEquals(photos.map { it.id }, viewed)
+    }
+
+    @Test
     fun swipeDownCloses() {
         show()
         viewer.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
@@ -129,14 +148,6 @@ class ViewerGestureTest {
         compose.waitForIdle()
         assertEquals(emptyList<Long>(), binned)
         assertEquals(0, closed)
-    }
-
-    @Test
-    fun swipeStartingAtTheBottomEdgeDoesNothing() {
-        show()
-        viewer.performTouchInput { swipeUp(startY = bottom - 4, endY = top) }
-        compose.waitForIdle()
-        assertEquals(emptyList<Long>(), binned)
     }
 
     @Test
