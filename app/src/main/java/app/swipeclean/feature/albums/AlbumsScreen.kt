@@ -36,7 +36,8 @@ fun AlbumGrid(albums: List<Album>, onOpen: (Album) -> Unit, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         items(albums, key = { it.id }) { album ->
-            Column(Modifier.clip(controlShape).clickable { onOpen(album) }) {
+            // Not clipped as a whole: the rounded corner would cut into the text below the cover.
+            Column(Modifier.clickable { onOpen(album) }) {
                 AsyncImage(
                     model = album.cover.thumbnail,
                     contentDescription = null,

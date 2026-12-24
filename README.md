@@ -11,6 +11,7 @@ speed is unmeasured. See [plan.md](plan.md).
 ## What it does
 - Albums and a photo grid, sorted by date, size, similarity or blur
 - Full-screen viewer: swipe up to bin, down to go back, sideways to browse, pinch to zoom
+- Double tap to like: the photo moves to the "SwipeClean Liked" folder when you leave the album
 - **Similar:** groups look-alikes and suggests one to keep. Nothing is selected for you
 - Bin with a countdown (3, 7, 14 or 28 days), restore, and undo
 - Light, dark, black and wallpaper themes, four accents

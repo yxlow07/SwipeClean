@@ -42,3 +42,10 @@ Format: what happened, why, how to avoid it.
   its permissions silently. I had not looked at the built APK.
 - **Avoid:** after adding a dependency, list the APK's permissions with
   `aapt2 dump permissions`.
+
+## 2026-12-24: Swipe and bin control did not match what the owner meant
+- **What happened:** the photo shrank towards a corner while being swiped, and the bin half
+  circle was put only at the top.
+- **Why:** I added a decorative animation nobody asked for, and offered placement choices in
+  words without showing them.
+- **Avoid:** a dragged photo follows the finger. For placement questions, show a sketch.

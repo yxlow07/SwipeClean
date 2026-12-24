@@ -2,6 +2,7 @@ package app.swipeclean.core.media
 
 import android.app.PendingIntent
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.database.ContentObserver
 import android.database.Cursor
 import android.os.Bundle
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
 private val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+
+/** Liked photos are moved here, where every gallery app can see them. */
+const val LIKED_ALBUM = "SwipeClean Liked"
 
 private val projection = arrayOf(
     MediaColumns._ID,
@@ -53,6 +57,16 @@ class MediaSource(private val resolver: ContentResolver) : PhotoLibrary {
 
     override fun deleteRequest(ids: List<Long>): PendingIntent =
         MediaStore.createDeleteRequest(resolver, ids.map(::mediaUri))
+
+    /** Android's permission to change these photos, asked for before [moveToLiked]. */
+    fun writeRequest(ids: List<Long>): PendingIntent =
+        MediaStore.createWriteRequest(resolver, ids.map(::mediaUri))
+
+    /** Moves photos into the liked folder and returns the ones that moved. */
+    suspend fun moveToLiked(ids: List<Long>): List<Long> = withContext(Dispatchers.IO) {
+        val folder = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, "Pictures/$LIKED_ALBUM/") }
+        ids.filter { id -> runCatching { resolver.update(mediaUri(id), folder, null, null) > 0 }.getOrDefault(false) }
+    }
 
     private suspend fun query(trashMatch: Int): List<MediaItem> = withContext(Dispatchers.IO) {
         val args = Bundle().apply {

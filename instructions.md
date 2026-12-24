@@ -31,3 +31,10 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Keep `instructions.md`: what the owner said.
 - Write a `README.md`.
 - Plan first and let the owner read it before building.
+
+## Added 2026-12-24
+- Double tap likes a photo and **moves** it into its own album ("SwipeClean Liked").
+- Album titles and photo counts must never be covered by rounded corners.
+- The bin control is a red half circle with a trash icon, at the bottom of the viewer where
+  the "Bin" button was. There is also one at the top, where binned photos are counted.
+- Swipe up moves the photo straight up, and bins it once half of it is gone.

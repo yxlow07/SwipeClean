@@ -1,5 +1,7 @@
 package app.swipeclean
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as Settings_
@@ -82,22 +84,34 @@ fun AppRoot(model: LibraryViewModel, settings: Settings) {
 private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAccess) {
     val library by model.library.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(AlbumsKey)
+
+    // Moving photos without a dialog also needs this. It is part of photo access, so Android
+    // grants it without showing anything to someone who has already allowed all photos.
+    val silentMoves by model.canManageMedia.collectAsStateWithLifecycle()
+    val mediaLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(silentMoves, access) {
+        if (silentMoves && access == PhotoAccess.All) mediaLocation.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    }
+    fun applyChoices() {
+        model.moveStagedToTrash()
+        model.moveLiked()
+    }
     fun back() {
         if (backStack.size <= 1) return
         // Leaving an album is the moment to move the binned photos to the system trash.
-        if (backStack.last().holdsStagedPhotos) model.moveStagedToTrash()
+        if (backStack.last().holdsStagedPhotos) applyChoices()
         backStack.removeAt(backStack.lastIndex)
     }
     /** The bottom bar switches between top-level screens, with albums underneath. */
     fun show(key: NavKey) {
-        if (backStack.any { it.holdsStagedPhotos }) model.moveStagedToTrash()
+        if (backStack.any { it.holdsStagedPhotos }) applyChoices()
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         if (key != AlbumsKey) backStack.add(key)
     }
 
     // Whatever the user answers in Android's dialog, the real state is read back afterwards.
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        model.reconcile()
+        model.onRequestResult(it.resultCode == Activity.RESULT_OK)
     }
     LaunchedEffect(Unit) {
         model.requests.collect { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
@@ -171,6 +185,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             entry<ViewerKey> { key ->
                 val album = openAlbum(model, key.bucketId)
                 val staged by model.staged.collectAsStateWithLifecycle()
+                val liked by model.liked.collectAsStateWithLifecycle()
                 if (album != null) {
                     ViewerScreen(
                         photos = album,
@@ -179,6 +194,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         stagedBytes = staged.sumOf { it.sizeBytes },
                         canUndo = model.canUndo,
                         onBin = model::bin,
+                        liked = liked,
+                        onLike = model::toggleLike,
                         onUndo = model::undo,
                         onViewed = { model.lastViewedId = it },
                         onClose = ::back,
