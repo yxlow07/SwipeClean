@@ -54,3 +54,6 @@ Format: what happened, why, how to avoid it.
 - **What happened:** 37 of 38 pushed photos did not show in the app.
 - **Why:** they stayed "pending" in MediaStore; the old scan broadcast does not publish them.
 - **Avoid:** after `adb push`, check `is_pending` before trusting a test on those files.
+
+- Shipped video playback without a scrubbable timeline. **Avoid:** when adding a media type,
+  include the controls any player has, not only playback.

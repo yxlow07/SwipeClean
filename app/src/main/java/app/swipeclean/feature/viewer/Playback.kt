@@ -4,6 +4,24 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import com.composeunstyled.Text
+import app.swipeclean.ui.theme.Type
+import app.swipeclean.core.media.formatDuration
+import androidx.media3.exoplayer.SeekParameters
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,7 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,7 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** A video: plays by itself while in view, tap to pause. */
+/** A video: plays by itself while in view, with its controls underneath. Tap to pause. */
 @Composable
 fun VideoPage(
     video: MediaItem,
@@ -67,33 +85,113 @@ fun VideoPage(
 ) {
     var paused by remember { mutableStateOf(false) }
     val doubleTap by rememberUpdatedState(onDoubleTap)
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(onTap = { paused = !paused }, onDoubleTap = { doubleTap() })
-        },
-    ) {
-        // The poster shows until the first frame is ready, and on the neighbouring pages.
-        AsyncImage(video.thumbnail, "Video", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (playing) {
-            val player = rememberPlayer(video.uri, loop = true, muted = muted)
-            LaunchedEffect(paused) { player.playWhenReady = !paused }
-            LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }
-            Surface(player)
-            var progress by remember { mutableFloatStateOf(0f) }
-            LaunchedEffect(player) {
-                while (true) {
-                    progress = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
-                    delay(100)
+    val player = if (playing) rememberPlayer(video.uri, loop = true, muted = muted) else null
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                detectTapGestures(onTap = { paused = !paused }, onDoubleTap = { doubleTap() })
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            // The poster shows until the first frame is ready, and on the neighbouring pages.
+            AsyncImage(video.thumbnail, "Video", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (player != null) Surface(player)
+        }
+        // The space is kept on the neighbouring pages so the picture does not jump.
+        Box(Modifier.fillMaxWidth().height(56.dp)) {
+            if (player != null) Controls(player, video.durationMillis, paused, { paused = it }, muted, onMuted)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun Controls(
+    player: ExoPlayer,
+    durationMillis: Long,
+    paused: Boolean,
+    onPaused: (Boolean) -> Unit,
+    muted: Boolean,
+    onMuted: (Boolean) -> Unit,
+) {
+    var position by remember(player) { mutableLongStateOf(0L) }
+    // Where the finger is while dragging the timeline.
+    var scrub by remember(player) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(player, paused, scrub != null) { player.playWhenReady = !paused && scrub == null }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { onPaused(true) }
+    LaunchedEffect(player) {
+        while (true) {
+            position = player.currentPosition
+            delay(100)
+        }
+    }
+    val length = durationMillis.coerceAtLeast(1)
+    val shown = scrub?.let { (it * length).toLong() } ?: position
+    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(if (paused) Lucide.Play else Lucide.Pause, if (paused) "Play" else "Pause", { onPaused(!paused) })
+        Text(formatDuration(shown), style = Type.counter)
+        SeekBar(
+            fraction = (shown.toFloat() / length).coerceIn(0f, 1f),
+            onScrub = {
+                // Jumps between key frames while dragging, which keeps up with the finger.
+                player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                scrub = it
+                player.seekTo((it * length).toLong())
+            },
+            onDone = {
+                scrub?.let {
+                    player.setSeekParameters(SeekParameters.EXACT)
+                    position = (it * length).toLong()
+                    player.seekTo(position)
+                }
+                scrub = null
+            },
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+        )
+        Text(formatDuration(durationMillis), style = Type.counter, color = Theme.colors.muted)
+        SoundButton(muted, onMuted, Theme.colors.text)
+    }
+}
+
+/** Drag or tap to move through a video. It keeps the touch, so nothing else pages or swipes. */
+@Composable
+private fun SeekBar(fraction: Float, onScrub: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val scrub by rememberUpdatedState(onScrub)
+    val done by rememberUpdatedState(onDone)
+    val track = Theme.colors.muted.copy(alpha = 0.35f)
+    val accent = Theme.colors.accent
+    Canvas(
+        modifier
+            .height(48.dp)
+            .testTag("timeline")
+            .semantics {
+                contentDescription = "Timeline"
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                setProgress {
+                    scrub(it.coerceIn(0f, 1f))
+                    done()
+                    true
                 }
             }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Theme.colors.surface)) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Theme.colors.accent))
-            }
-            Control(Modifier.align(Alignment.BottomStart)) {
-                IconAction(if (paused) Lucide.Play else Lucide.Pause, if (paused) "Play" else "Pause", { paused = !paused }, tint = Color.White)
-            }
-            Control(Modifier.align(Alignment.BottomEnd)) { SoundButton(muted, onMuted) }
-        }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    fun move(x: Float) = scrub((x / size.width).coerceIn(0f, 1f))
+                    val down = awaitFirstDown()
+                    down.consume()
+                    move(down.position.x)
+                    drag(down.id) {
+                        it.consume()
+                        move(it.position.x)
+                    }
+                    done()
+                }
+            },
+    ) {
+        val y = size.height / 2
+        val x = size.width * fraction
+        drawLine(track, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
+        drawLine(accent, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+        drawCircle(accent, 8.dp.toPx(), Offset(x, y))
     }
 }
 
@@ -186,8 +284,8 @@ private fun Surface(player: Player) {
 }
 
 @Composable
-private fun SoundButton(muted: Boolean, onMuted: (Boolean) -> Unit) {
-    IconAction(if (muted) Lucide.VolumeX else Lucide.Volume2, if (muted) "Sound on" else "Sound off", { onMuted(!muted) }, tint = Color.White)
+private fun SoundButton(muted: Boolean, onMuted: (Boolean) -> Unit, tint: Color = Color.White) {
+    IconAction(if (muted) Lucide.VolumeX else Lucide.Volume2, if (muted) "Sound on" else "Sound off", { onMuted(!muted) }, tint = tint)
 }
 
 /** A dark disc behind a button that sits on top of the picture. */

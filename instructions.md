@@ -52,3 +52,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Videos belong in the app too, and motion ("live") photos should play.
 - Holding an album or a photo opens a menu of actions ("right click"); holding and dragging
   still selects.
+- Videos need the basic controls: play/pause, a timeline that can be scrubbed, times, sound.
