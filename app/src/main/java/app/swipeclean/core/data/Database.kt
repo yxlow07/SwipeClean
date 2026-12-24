@@ -1,6 +1,7 @@
 package app.swipeclean.core.data
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Entity
@@ -42,9 +43,35 @@ interface BinDao {
     suspend fun remove(ids: List<Long>)
 }
 
-@Database(entities = [BinEntry::class], version = 1)
+/** What the app learned by looking at a photo, so it only has to look once. */
+@Entity(tableName = "features")
+class Features(
+    @PrimaryKey val mediaId: Long,
+    val modifiedAt: Long,
+    val hash: Long,
+    val sharpness: Float,
+    val embedding: ByteArray,
+)
+
+@Dao
+interface FeaturesDao {
+    @Query("SELECT * FROM features")
+    fun observeAll(): Flow<List<Features>>
+
+    @Upsert
+    suspend fun upsert(features: List<Features>)
+}
+
+// Version 2 adds the features table. Never fall back to a destructive migration: it would
+// erase the bin's records.
+@Database(
+    entities = [BinEntry::class, Features::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bin(): BinDao
+    abstract fun features(): FeaturesDao
 
     companion object {
         fun open(context: Context): AppDatabase = Room

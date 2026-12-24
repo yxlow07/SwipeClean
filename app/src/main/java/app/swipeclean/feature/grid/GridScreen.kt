@@ -21,6 +21,7 @@ import app.swipeclean.core.media.SortOrder
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.PhotoTile
+import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
 
 @Composable
@@ -31,6 +32,9 @@ fun GridScreen(
     scrollTo: Long?,
     onSort: (SortOrder) -> Unit,
     onOpen: (MediaItem) -> Unit,
+    onFindSimilar: () -> Unit,
+    /** Set while photos are still being looked at. */
+    status: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -41,7 +45,9 @@ fun GridScreen(
         if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index)
     }
     Column(modifier) {
-        TopBar(title, subtitle = photoCount(photos.size), onBack = onBack)
+        TopBar(title, subtitle = status ?: photoCount(photos.size), onBack = onBack) {
+            TextAction("Find similar", onFindSimilar, filled = false)
+        }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
