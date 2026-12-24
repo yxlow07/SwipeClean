@@ -34,6 +34,7 @@ class GridGestureTest {
     private val photos = List(12) { MediaItem(it + 1L, 1, "Test", 1000, it.toLong(), 0) }
     private val opened = mutableListOf<Long>()
     private val binned = mutableListOf<Long>()
+    private val liked = mutableListOf<Long>()
     private var columns by mutableIntStateOf(3)
 
     private fun show() {
@@ -52,6 +53,7 @@ class GridGestureTest {
                     onBin = { list -> binned += list.map { it.id } },
                     onUndo = {},
                     onFindSimilar = {},
+                    onLike = { list -> liked += list.map { it.id } },
                     status = null,
                     onBack = {},
                 )
@@ -87,6 +89,20 @@ class GridGestureTest {
         compose.waitForIdle()
         assertEquals(listOf(2L, 3L, 4L, 5L), binned)
         assertEquals(emptyList<Long>(), opened)
+    }
+
+    @Test
+    fun holdAndReleaseOpensAMenu() {
+        show()
+        grid.performTouchInput {
+            down(cell(width, 1, 0))
+            advanceEventTime(1000)
+            up()
+        }
+        compose.onNodeWithText("Like").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(2L), liked)
+        compose.onNodeWithText("1 selected").assertDoesNotExist()
     }
 
     @Test

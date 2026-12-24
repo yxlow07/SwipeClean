@@ -11,7 +11,8 @@ The bin timer's background deletion has not been tried on a phone. See [plan.md]
 ## What it does
 - Photos and videos, and motion photos that play when you land on them
 - Albums and a photo grid, sorted by date, size, similarity or blur
-- In the grid: hold and drag to select, pinch to resize thumbnails
+- In the grid: hold and drag to select, pinch to resize thumbnails (album covers too)
+- Hold a photo or an album for its menu: open, like, share, move to bin
 - Full-screen viewer: swipe up to bin, down to go back, sideways to browse, pinch to zoom
 - Double tap to like: the photo moves to the "SwipeClean Liked" folder when you leave the album
 - **Similar:** groups look-alikes and suggests one to keep. Nothing is selected for you
