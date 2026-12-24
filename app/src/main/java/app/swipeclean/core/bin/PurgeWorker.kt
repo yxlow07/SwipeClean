@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.swipeclean.SwipeCleanApp
+import app.swipeclean.core.media.MediaUnavailableException
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.photoAccess
 import java.util.concurrent.TimeUnit
@@ -21,11 +22,15 @@ class PurgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as SwipeCleanApp
         if (!MediaStore.canManageMedia(app) || app.photoAccess() != PhotoAccess.All) return Result.success()
-        app.bin.reconcile()
-        val days = app.settings.settings.first().retentionDays
-        // The next run, or the next launch, confirms the result and retries what is left.
-        app.bin.deleteRequest(app.bin.expired(days))?.send()
-        return Result.success()
+        return try {
+            app.bin.reconcile()
+            val days = app.settings.settings.first().retentionDays
+            // The next run, or the next launch, confirms the result and retries what is left.
+            app.bin.deleteRequest(app.bin.expired(days))?.send()
+            Result.success()
+        } catch (_: MediaUnavailableException) {
+            Result.retry()
+        }
     }
 
     companion object {

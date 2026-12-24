@@ -22,6 +22,9 @@ android {
     }
 
     buildTypes {
+        // A separate app, so test settings and data never carry into the real one.
+        debug { applicationIdSuffix = ".debug" }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true

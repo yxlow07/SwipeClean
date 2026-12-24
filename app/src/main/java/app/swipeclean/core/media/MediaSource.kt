@@ -25,14 +25,16 @@ private val projection = arrayOf(
     MediaColumns.DATE_MODIFIED,
 )
 
+class MediaUnavailableException : RuntimeException("Android could not read the photo library")
+
 /** All reads and writes of the device's photos go through here. */
-class MediaSource(private val resolver: ContentResolver) {
+class MediaSource(private val resolver: ContentResolver) : PhotoLibrary {
 
     /** Every photo that is not in the trash, newest first. */
-    suspend fun images(): List<MediaItem> = query(MediaStore.MATCH_EXCLUDE)
+    override suspend fun images(): List<MediaItem> = query(MediaStore.MATCH_EXCLUDE)
 
     /** Photos in the system trash, including ones other apps put there. */
-    suspend fun trashed(): List<MediaItem> = query(MediaStore.MATCH_ONLY)
+    override suspend fun trashed(): List<MediaItem> = query(MediaStore.MATCH_ONLY)
 
     /** Emits once on collection and again whenever the photo library changes. */
     fun changes(): Flow<Unit> = callbackFlow {
@@ -46,10 +48,10 @@ class MediaSource(private val resolver: ContentResolver) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate()
 
-    fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent =
+    override fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent =
         MediaStore.createTrashRequest(resolver, ids.map(::mediaUri), trashed)
 
-    fun deleteRequest(ids: List<Long>): PendingIntent =
+    override fun deleteRequest(ids: List<Long>): PendingIntent =
         MediaStore.createDeleteRequest(resolver, ids.map(::mediaUri))
 
     private suspend fun query(trashMatch: Int): List<MediaItem> = withContext(Dispatchers.IO) {
@@ -57,7 +59,10 @@ class MediaSource(private val resolver: ContentResolver) {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, trashMatch)
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaColumns.DATE_MODIFIED} DESC")
         }
-        resolver.query(collection, projection, args, null)?.use(::read).orEmpty()
+        // A null cursor means the query failed. It must never be read as "no photos".
+        val cursor = resolver.query(collection, projection, args, null)
+            ?: throw MediaUnavailableException()
+        cursor.use(::read)
     }
 
     private fun read(cursor: Cursor): List<MediaItem> = buildList(cursor.count) {

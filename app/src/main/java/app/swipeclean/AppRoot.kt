@@ -118,7 +118,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             }
             entry<SettingsKey> {
                 val silent by model.canManageMedia.collectAsStateWithLifecycle()
-                SettingsScreen(settings, silent, onChange = model::update, onBack = ::back)
+                SettingsScreen(settings, silent, model::wouldExpire, onChange = model::update, onBack = ::back)
             }
             entry<BinKey> {
                 val photos by model.bin.collectAsStateWithLifecycle()

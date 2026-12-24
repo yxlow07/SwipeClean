@@ -7,11 +7,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.swipeclean.core.bin.daysLeft
+import app.swipeclean.core.bin.isExpired
 import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.MediaUnavailableException
 import app.swipeclean.core.media.PhotoAccess
+import app.swipeclean.core.media.Snapshot
 import app.swipeclean.core.media.albumsOf
 import app.swipeclean.core.media.photoAccess
 import app.swipeclean.feature.bin.BinPhoto
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -44,13 +48,6 @@ data class Library(
         if (bucketId == null) items else items.filter { it.bucketId == bucketId }
 }
 
-/** What Android reports: photos in the library and photos in the trash. */
-private data class Device(
-    val images: List<MediaItem> = emptyList(),
-    val trashed: List<MediaItem> = emptyList(),
-    val loaded: Boolean = false,
-)
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
@@ -65,9 +62,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val settings: StateFlow<Settings?> =
         app.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** What Android reports. Null until it has been read; a failed read keeps the last one. */
     private val device = access.flatMapLatest { granted ->
-        if (granted == PhotoAccess.None) flowOf(Device())
-        else app.media.changes().map { Device(app.media.images(), app.media.trashed(), loaded = true) }
+        if (granted == PhotoAccess.None) flowOf(Snapshot(emptyList(), emptyList()))
+        else app.media.changes().mapNotNull { readDevice() }
     }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     private val entries = app.bin.entries
@@ -76,7 +74,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         combine(device, entries) { device, entries ->
             val binned = entries.mapTo(HashSet()) { it.mediaId }
             val visible = device.images.filter { it.id !in binned }
-            Library(loading = !device.loaded, items = visible, albums = albumsOf(visible))
+            Library(loading = false, items = visible, albums = albumsOf(visible))
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, Library())
@@ -93,6 +91,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val binEntries = entries.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Photos swiped away but not yet moved to the system trash. */
     val staged: StateFlow<List<BinEntry>> = entries
@@ -112,7 +112,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         // Photos restored or deleted elsewhere must leave the bin.
-        viewModelScope.launch { device.collect { reconcile() } }
+        viewModelScope.launch { device.collect { reconcileWith(it) } }
     }
 
     fun bin(photo: MediaItem) = binAll(listOf(photo))
@@ -142,19 +142,26 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val stagedIds = staged.value.map { it.mediaId }.filter { it in ids }
             if (stagedIds.isNotEmpty()) app.bin.unstage(stagedIds)
-            app.bin.restoreRequest(ids)?.let { requestChannel.send(it) }
+            try {
+                app.bin.restoreRequest(ids)?.let { requestChannel.send(it) }
+            } catch (_: MediaUnavailableException) {
+                // The photos stay in the bin; the user can try again.
+            }
         }
     }
 
     fun delete(ids: Set<Long>) {
-        viewModelScope.launch { app.bin.deleteRequest(ids)?.let { requestChannel.send(it) } }
+        viewModelScope.launch { requestDelete(ids) }
     }
 
-    /** Called after a request closes and whenever the library changes. */
+    /** Called after a request closes. */
     fun reconcile() {
-        viewModelScope.launch {
-            if (access.value == PhotoAccess.All) app.bin.reconcile()
-        }
+        viewModelScope.launch { readDevice()?.let { reconcileWith(it) } }
+    }
+
+    fun wouldExpire(days: Int): Int {
+        val now = System.currentTimeMillis()
+        return binEntries.value.count { isExpired(it, now, days) }
     }
 
     fun refreshAccess() {
@@ -180,10 +187,29 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (access.value != PhotoAccess.All || !silent.value) return
         viewModelScope.launch {
             val days = settings.filterNotNull().first().retentionDays
-            app.bin.reconcile()
+            reconcileWith(readDevice() ?: return@launch)
             val expired = app.bin.expired(days) - purgeRequested
             purgeRequested += expired
-            app.bin.deleteRequest(expired)?.let { requestChannel.send(it) }
+            requestDelete(expired)
+        }
+    }
+
+    private suspend fun readDevice(): Snapshot? = try {
+        Snapshot(app.media.images(), app.media.trashed())
+    } catch (_: MediaUnavailableException) {
+        null
+    }
+
+    /** Only with access to all photos, or the ones not shared with the app would look deleted. */
+    private suspend fun reconcileWith(snapshot: Snapshot) {
+        if (access.value == PhotoAccess.All) app.bin.reconcile(snapshot)
+    }
+
+    private suspend fun requestDelete(ids: Set<Long>) {
+        try {
+            app.bin.deleteRequest(ids)?.let { requestChannel.send(it) }
+        } catch (_: MediaUnavailableException) {
+            // Nothing is deleted when the trash cannot be read.
         }
     }
 }
