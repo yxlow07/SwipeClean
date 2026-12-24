@@ -1,0 +1,9 @@
+face_detector.onnx: YuNet (face_detection_yunet_2023mar) from the OpenCV Zoo, MIT licence.
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+
+face_embedder.onnx: w600k_mbf (MobileFaceNet) from InsightFace's buffalo_s pack.
+https://github.com/deepinsight/insightface
+The weights are for non-commercial research use only. This app is for personal use.
+Do not publish or sell it with this file.
+
+OpenCV: Apache-2.0. https://opencv.org/license/

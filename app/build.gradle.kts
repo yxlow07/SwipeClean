@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.datastore)
     implementation(libs.work)
     implementation(libs.mediapipe.vision)
+    implementation(libs.opencv)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
