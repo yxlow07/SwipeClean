@@ -12,6 +12,7 @@ import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.data.Features
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.Album
+import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.MediaUnavailableException
 import app.swipeclean.core.media.PhotoAccess
@@ -26,6 +27,7 @@ import app.swipeclean.core.similar.byBlur
 import app.swipeclean.core.similar.bySimilarity
 import app.swipeclean.core.similar.groupSimilar
 import app.swipeclean.feature.bin.BinPhoto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -48,6 +50,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class Library(
     val loading: Boolean = true,
@@ -68,6 +72,8 @@ data class AlbumPhotos(val bucketId: Long?, val photos: List<MediaItem>)
 data class SimilarGroups(val bucketId: Long?, val groups: List<SimilarGroup>, val complete: Boolean)
 
 private const val CHANGE_PAUSE_MILLIS = 300L
+/** Android caps how many photos one request may name. */
+private const val MOVE_LIMIT = 2000
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -129,6 +135,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val staged: StateFlow<List<BinEntry>> = entries
         .map { list -> list.filter { it.trashedAt == null } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Liked, waiting to be moved. Moving waits until the album is left, so nothing jumps away. */
+    val liked: StateFlow<Set<Long>> = app.settings.likes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** Android shows one request at a time; each waits for its answer. */
+    private val asking = Mutex()
+    private var answer: CompletableDeferred<Boolean>? = null
 
     /** Confirmation requests for the screen to launch. */
     private val requestChannel = Channel<PendingIntent>(Channel.BUFFERED)
@@ -215,8 +228,45 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun bin(photo: MediaItem) = binAll(listOf(photo))
 
     fun binAll(photos: List<MediaItem>) {
-        undoStack += photos.map { it.id }
-        viewModelScope.launch { app.bin.stage(photos) }
+        val ids = photos.map { it.id }
+        undoStack += ids
+        viewModelScope.launch {
+            app.bin.stage(photos)
+            app.settings.updateLikes { it - ids.toSet() }
+        }
+    }
+
+    fun toggleLike(photo: MediaItem) {
+        if (photo.bucketName == LIKED_ALBUM) return
+        viewModelScope.launch {
+            app.settings.updateLikes { if (photo.id in it) it - photo.id else it + photo.id }
+        }
+    }
+
+    /** Moves what was liked into the liked folder. */
+    fun moveLiked() {
+        viewModelScope.launch {
+            val here = device.first().images.mapTo(HashSet()) { it.id }
+            val pending = app.settings.likes.first()
+            // Photos deleted elsewhere since they were liked are forgotten.
+            if (access.value == PhotoAccess.All) app.settings.updateLikes { it - (pending - here) }
+            val ids = pending.filter { it in here }.take(MOVE_LIMIT)
+            if (ids.isEmpty() || !ask(app.media.writeRequest(ids))) return@launch
+            val moved = app.media.moveToLiked(ids)
+            app.settings.updateLikes { it - moved.toSet() }
+        }
+    }
+
+    private suspend fun ask(request: PendingIntent): Boolean = asking.withLock {
+        val reply = CompletableDeferred<Boolean>()
+        answer = reply
+        requestChannel.send(request)
+        reply.await()
+    }
+
+    fun onRequestResult(allowed: Boolean) {
+        answer?.complete(allowed)
+        reconcile()
     }
 
     /** Takes back what was binned last and returns the first of those IDs. */
@@ -230,7 +280,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val request = app.bin.moveRequest() ?: return@launch
             undoStack.clear()
-            requestChannel.send(request)
+            ask(request)
         }
     }
 
@@ -240,7 +290,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             val stagedIds = staged.value.map { it.mediaId }.filter { it in ids }
             if (stagedIds.isNotEmpty()) app.bin.unstage(stagedIds)
             try {
-                app.bin.restoreRequest(ids)?.let { requestChannel.send(it) }
+                app.bin.restoreRequest(ids)?.let { ask(it) }
             } catch (_: MediaUnavailableException) {
                 // The photos stay in the bin; the user can try again.
             }
@@ -311,7 +361,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun requestDelete(ids: Set<Long>) {
         try {
-            app.bin.deleteRequest(ids)?.let { requestChannel.send(it) }
+            app.bin.deleteRequest(ids)?.let { ask(it) }
         } catch (_: MediaUnavailableException) {
             // Nothing is deleted when the trash cannot be read.
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -51,6 +52,7 @@ class ViewerGestureTest {
 
     private val binned = mutableListOf<Long>()
     private var closed = 0
+    private val likes = mutableListOf<Long>()
 
     @After
     fun removePhotos() {
@@ -70,6 +72,7 @@ class ViewerGestureTest {
                     onUndo = { null },
                     onViewed = {},
                     onClose = { closed++ },
+                    onLike = { likes += it.id },
                 )
             }
         }
@@ -86,6 +89,28 @@ class ViewerGestureTest {
         compose.waitForIdle()
         assertEquals(listOf(photos[0].id), binned)
         assertEquals(0, closed)
+    }
+
+    /** A slow drag, so only the distance counts. */
+    private fun dragUp(share: Float) {
+        viewer.performTouchInput {
+            swipe(Offset(centerX, bottom * 0.9f), Offset(centerX, bottom * (0.9f - share)), 2000)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun slowDragShortOfHalfKeepsThePhoto() {
+        show()
+        dragUp(0.35f)
+        assertEquals(emptyList<Long>(), binned)
+    }
+
+    @Test
+    fun slowDragPastHalfBins() {
+        show()
+        dragUp(0.65f)
+        assertEquals(listOf(photos[0].id), binned)
     }
 
     @Test
@@ -115,9 +140,22 @@ class ViewerGestureTest {
     }
 
     @Test
-    fun zoomedPhotoCannotBeBinnedBySwiping() {
+    fun doubleTapLikes() {
         show()
         viewer.performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        Thread.sleep(800)
+        compose.waitForIdle()
+        assertEquals(listOf(photos[0].id), likes)
+        assertEquals(emptyList<Long>(), binned)
+    }
+
+    @Test
+    fun zoomedPhotoCannotBeBinnedBySwiping() {
+        show()
+        viewer.performTouchInput {
+            pinch(center - Offset(50f, 0f), center - Offset(300f, 0f), center + Offset(50f, 0f), center + Offset(300f, 0f))
+        }
         compose.waitForIdle()
         Thread.sleep(800)
         viewer.performTouchInput { swipeUp(startY = centerY, endY = top) }

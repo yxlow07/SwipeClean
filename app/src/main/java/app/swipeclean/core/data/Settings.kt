@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.swipeclean.core.media.SortOrder
 import kotlinx.coroutines.flow.Flow
@@ -37,12 +38,25 @@ private val themeKey = stringPreferencesKey("theme")
 private val accentKey = stringPreferencesKey("accent")
 private val retentionKey = intPreferencesKey("retention_days")
 private val sortKey = stringPreferencesKey("sort")
+private val likesKey = stringSetPreferencesKey("likes")
 
 class SettingsStore(private val context: Context) {
     private val allowed =
         retentionChoices(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
     val settings: Flow<Settings> = context.store.data.map(::read)
+
+    /** Liked photos that have not been moved into their folder yet. */
+    val likes: Flow<Set<Long>> = context.store.data.map { preferences ->
+        preferences[likesKey].orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    }
+
+    suspend fun updateLikes(change: (Set<Long>) -> Set<Long>) {
+        context.store.edit { preferences ->
+            val old = preferences[likesKey].orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+            preferences[likesKey] = change(old).mapTo(HashSet()) { it.toString() }
+        }
+    }
 
     suspend fun update(change: (Settings) -> Settings) {
         context.store.edit { preferences ->

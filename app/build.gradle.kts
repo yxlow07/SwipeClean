@@ -13,6 +13,7 @@ android {
     }
 
     defaultConfig {
+        manifestPlaceholders["appLabel"] = "SwipeClean"
         applicationId = "app.swipeclean"
         minSdk = 31
         targetSdk = 37
@@ -23,7 +24,9 @@ android {
 
     buildTypes {
         // A separate app, so test settings and data never carry into the real one.
-        debug { applicationIdSuffix = ".debug" }
+        debug { applicationIdSuffix = ".debug"
+            // Both can be installed; the name tells them apart.
+            manifestPlaceholders["appLabel"] = "SwipeClean Test" }
 
         release {
             isMinifyEnabled = true

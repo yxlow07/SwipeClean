@@ -6,6 +6,8 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android moves photos without asking only if this is held as well. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.MANAGE_MEDIA" />
 
     <!-- MediaPipe brings in Google's usage-statistics uploader. Without this permission
@@ -18,7 +20,7 @@
         android:name=".SwipeCleanApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="SwipeClean"
+        android:label="${appLabel}"
         android:theme="@style/Theme.SwipeClean">
         <activity
             android:name=".MainActivity"
