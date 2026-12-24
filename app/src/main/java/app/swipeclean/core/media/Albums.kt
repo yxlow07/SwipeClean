@@ -1,0 +1,43 @@
+package app.swipeclean.core.media
+
+enum class SortOrder(val label: String) {
+    Newest("Newest"), Oldest("Oldest"), Largest("Largest")
+}
+
+data class Album(
+    val id: Long,
+    val name: String,
+    val count: Int,
+    val sizeBytes: Long,
+    val cover: MediaItem,
+)
+
+/** Albums ordered by their newest photo. */
+fun albumsOf(items: List<MediaItem>): List<Album> = items
+    .groupBy { it.bucketId }
+    .map { (id, photos) ->
+        val newest = photos.maxBy { it.takenAt }
+        Album(id, newest.bucketName, photos.size, photos.sumOf { it.sizeBytes }, newest)
+    }
+    .sortedByDescending { it.cover.takenAt }
+
+fun List<MediaItem>.sorted(order: SortOrder): List<MediaItem> = when (order) {
+    SortOrder.Newest -> sortedByDescending { it.takenAt }
+    SortOrder.Oldest -> sortedBy { it.takenAt }
+    SortOrder.Largest -> sortedByDescending { it.sizeBytes }
+}
+
+/** "1.2 GB", "340 MB", "12 KB". */
+fun formatSize(bytes: Long): String {
+    val units = listOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unit = 0
+    while (value >= 1000 && unit < units.lastIndex) {
+        value /= 1000
+        unit++
+    }
+    val text = if (unit >= 3 && value < 100) "%.1f".format(java.util.Locale.US, value) else value.toLong().toString()
+    return "$text ${units[unit]}"
+}
+
+fun photoCount(count: Int): String = if (count == 1) "1 photo" else "$count photos"

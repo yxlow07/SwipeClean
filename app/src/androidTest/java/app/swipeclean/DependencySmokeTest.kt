@@ -23,7 +23,7 @@ class DependencySmokeTest {
     @Test
     fun databaseRoundTrip() = runBlocking {
         val db = AppDatabase.open(context)
-        db.bin().upsert(listOf(BinEntry(mediaId = -1, sizeBytes = 10, stagedAt = 1)))
+        db.bin().upsert(listOf(BinEntry(mediaId = -1, sizeBytes = 10, takenAt = 0, stagedAt = 1)))
         db.bin().markTrashed(listOf(-1), at = 2)
         assertEquals(2L, db.bin().all().single { it.mediaId == -1L }.trashedAt)
         db.bin().remove(listOf(-1))

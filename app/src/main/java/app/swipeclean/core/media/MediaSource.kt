@@ -22,7 +22,6 @@ private val projection = arrayOf(
     MediaColumns.BUCKET_DISPLAY_NAME,
     MediaColumns.SIZE,
     MediaColumns.DATE_TAKEN,
-    MediaColumns.DATE_ADDED,
     MediaColumns.DATE_MODIFIED,
 )
 
@@ -56,7 +55,7 @@ class MediaSource(private val resolver: ContentResolver) {
     private suspend fun query(trashMatch: Int): List<MediaItem> = withContext(Dispatchers.IO) {
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, trashMatch)
-            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaColumns.DATE_ADDED} DESC")
+            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaColumns.DATE_MODIFIED} DESC")
         }
         resolver.query(collection, projection, args, null)?.use(::read).orEmpty()
     }
@@ -71,7 +70,7 @@ class MediaSource(private val resolver: ContentResolver) {
                     bucketName = cursor.getString(2) ?: "Internal storage",
                     sizeBytes = cursor.getLong(3),
                     takenAt = if (taken > 0) taken else cursor.getLong(5) * 1000,
-                    modifiedAt = cursor.getLong(6),
+                    modifiedAt = cursor.getLong(5),
                 ),
             )
         }

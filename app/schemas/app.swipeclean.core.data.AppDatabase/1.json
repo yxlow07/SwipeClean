@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "70fdc065721cce26e9fcbd360f74fa67",
+    "identityHash": "ea09437c12e8aeb07315272e97f8c3f0",
     "entities": [
       {
         "tableName": "bin",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaId` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `stagedAt` INTEGER NOT NULL, `trashedAt` INTEGER, PRIMARY KEY(`mediaId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaId` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `takenAt` INTEGER NOT NULL, `stagedAt` INTEGER NOT NULL, `trashedAt` INTEGER, PRIMARY KEY(`mediaId`))",
         "fields": [
           {
             "fieldPath": "mediaId",
@@ -17,6 +17,12 @@
           {
             "fieldPath": "sizeBytes",
             "columnName": "sizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "takenAt",
+            "columnName": "takenAt",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -42,7 +48,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70fdc065721cce26e9fcbd360f74fa67')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ea09437c12e8aeb07315272e97f8c3f0')"
     ]
   }
 }

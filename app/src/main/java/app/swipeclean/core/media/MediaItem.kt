@@ -12,7 +12,7 @@ data class MediaItem(
     val bucketId: Long,
     val bucketName: String,
     val sizeBytes: Long,
-    /** When the photo was taken, or when it was added if the file does not say. Milliseconds. */
+    /** When the photo was taken, or when the file was last changed if it does not say. Milliseconds. */
     val takenAt: Long,
     /** Seconds. Changes when the file changes, so it keys cached analysis. */
     val modifiedAt: Long,
