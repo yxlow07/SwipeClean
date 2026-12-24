@@ -1,0 +1,117 @@
+package app.swipeclean.core.faces
+
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Index
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Update
+import androidx.room3.Upsert
+import app.swipeclean.core.data.Stamp
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "person")
+data class Person(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The N in "Face N". Given once a person has enough faces to be listed. */
+    val number: Int? = null,
+    val name: String? = null,
+    val hidden: Boolean = false,
+    val coverFaceId: Long? = null,
+)
+
+@Entity(tableName = "face", indices = [Index("mediaId"), Index("personId")])
+class Face(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mediaId: Long,
+    /** The box, in fractions of the upright picture. */
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val score: Float,
+    val embedding: ByteArray,
+    val personId: Long,
+    /** You said who this is. */
+    val byHand: Boolean = false,
+)
+
+/** "This face is not that person." */
+@Entity(tableName = "rejection", primaryKeys = ["faceId", "personId"])
+data class Rejection(val faceId: Long, val personId: Long)
+
+/** A photo that has been looked at, with or without faces in it. */
+@Entity(tableName = "face_scan")
+data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
+
+/** A face without its embedding, which is all a screen needs. */
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float)
+
+@Dao
+interface FaceDao {
+    @Query("SELECT * FROM person")
+    fun observePeople(): Flow<List<Person>>
+
+    @Query("SELECT id, mediaId, personId, score FROM face")
+    fun observeFaces(): Flow<List<FaceRef>>
+
+    @Query("SELECT * FROM person")
+    suspend fun people(): List<Person>
+
+    @Query("SELECT * FROM face")
+    suspend fun faces(): List<Face>
+
+    @Query("SELECT * FROM face WHERE mediaId = :mediaId")
+    suspend fun facesOf(mediaId: Long): List<Face>
+
+    @Query("SELECT * FROM rejection")
+    suspend fun rejections(): List<Rejection>
+
+    @Query("SELECT mediaId, modifiedAt FROM face_scan")
+    suspend fun stamps(): List<Stamp>
+
+    @Insert
+    suspend fun insert(face: Face): Long
+
+    @Insert
+    suspend fun insert(person: Person): Long
+
+    @Update
+    suspend fun update(person: Person)
+
+    @Upsert
+    suspend fun upsert(scan: FaceScan)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun reject(rejections: List<Rejection>)
+
+    @Query("DELETE FROM rejection WHERE faceId IN (:faceIds) AND personId = :personId")
+    suspend fun unreject(faceIds: List<Long>, personId: Long)
+
+    @Query("UPDATE face SET personId = :personId, byHand = :byHand WHERE id IN (:faceIds)")
+    suspend fun assign(faceIds: List<Long>, personId: Long, byHand: Boolean)
+
+    @Query("UPDATE face SET personId = :personId WHERE id IN (:faceIds)")
+    suspend fun regroup(faceIds: List<Long>, personId: Long)
+
+    @Query("DELETE FROM face WHERE id IN (:faceIds)")
+    suspend fun deleteFaces(faceIds: List<Long>)
+
+    @Query("DELETE FROM rejection WHERE faceId IN (:faceIds)")
+    suspend fun deleteRejections(faceIds: List<Long>)
+
+    @Query("DELETE FROM face_scan WHERE mediaId IN (:mediaIds)")
+    suspend fun deleteScans(mediaIds: List<Long>)
+
+    @Query("DELETE FROM person WHERE id = :id")
+    suspend fun deletePerson(id: Long)
+
+    /** Drops people nobody named or numbered once they have no faces left. */
+    @Query(
+        "DELETE FROM person WHERE number IS NULL AND name IS NULL AND hidden = 0 " +
+            "AND id NOT IN (SELECT personId FROM face)",
+    )
+    suspend fun prunePeople()
+}

@@ -43,6 +43,7 @@ private val sortKey = stringPreferencesKey("sort")
 private val columnsKey = intPreferencesKey("grid_columns")
 private val albumColumnsKey = intPreferencesKey("album_columns")
 private val likesKey = stringSetPreferencesKey("likes")
+private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 
 class SettingsStore(private val context: Context) {
     private val allowed =
@@ -60,6 +61,15 @@ class SettingsStore(private val context: Context) {
             val old = preferences[likesKey].orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
             preferences[likesKey] = change(old).mapTo(HashSet()) { it.toString() }
         }
+    }
+
+    /** Albums to look for faces in. Empty until you have chosen. */
+    val faceAlbums: Flow<Set<Long>> = context.store.data.map { preferences ->
+        preferences[faceAlbumsKey].orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    }
+
+    suspend fun setFaceAlbums(albums: Set<Long>) {
+        context.store.edit { it[faceAlbumsKey] = albums.mapTo(HashSet()) { id -> id.toString() } }
     }
 
     suspend fun update(change: (Settings) -> Settings) {

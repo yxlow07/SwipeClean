@@ -1,6 +1,15 @@
 package app.swipeclean
 
 import android.Manifest
+import app.swipeclean.feature.people.PersonScreen
+import app.swipeclean.feature.people.PeopleViewModel
+import app.swipeclean.feature.people.PeopleScreen
+import app.swipeclean.feature.people.AlbumPicker
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import android.os.Build
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -65,6 +74,16 @@ data class GridKey(val bucketId: Long) : NavKey
 data object BinKey : NavKey
 
 @Serializable
+data object PeopleKey : NavKey
+
+@Serializable
+data class PersonKey(val personId: Long) : NavKey
+
+/** The viewer, going through one person's photos. */
+@Serializable
+data class PersonViewerKey(val personId: Long, val photoId: Long) : NavKey
+
+@Serializable
 data object SettingsKey : NavKey
 
 /** [bucketId] is null for the whole library. */
@@ -90,6 +109,10 @@ fun AppRoot(model: LibraryViewModel, settings: Settings) {
 private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAccess) {
     val library by model.library.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(AlbumsKey)
+    val faces: PeopleViewModel = viewModel()
+    LaunchedEffect(library.items) { faces.show(library.items) }
+    // Asked when a scan starts, for its progress notification. The scan runs either way.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     // Moving photos without a dialog also needs this. It is part of photo access, so Android
     // grants it without showing anything to someone who has already allowed all photos.
@@ -178,6 +201,90 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         modifier = Modifier.weight(1f),
                     )
                     BottomBar(BinKey, ::show)
+                }
+            }
+            entry<PeopleKey> {
+                val people by faces.people.collectAsStateWithLifecycle()
+                val scan by faces.scan.collectAsStateWithLifecycle()
+                val chosen by faces.albums.collectAsStateWithLifecycle()
+                var choosing by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(Unit) { faces.resume() }
+                Column(Modifier.fillMaxSize()) {
+                    val albums = chosen
+                    if (albums != null && (albums.isEmpty() || choosing)) {
+                        AlbumPicker(
+                            library.albums,
+                            albums,
+                            onScan = {
+                                if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                faces.scan(it)
+                                choosing = false
+                            },
+                            modifier = Modifier.weight(1f),
+                            onBack = if (albums.isEmpty()) null else ({ choosing = false }),
+                        )
+                    } else {
+                        PeopleScreen(
+                            people = people,
+                            scan = scan,
+                            crop = faces::crop,
+                            onOpen = { backStack.add(PersonKey(it.id)) },
+                            onRename = faces::rename,
+                            onMerge = faces::merge,
+                            onHide = faces::setHidden,
+                            onChooseAlbums = { choosing = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    BottomBar(PeopleKey, ::show)
+                }
+            }
+            entry<PersonKey> { key ->
+                val people by faces.people.collectAsStateWithLifecycle()
+                val person = people?.firstOrNull { it.id == key.personId }
+                // Merged away, or every photo binned: there is nothing left to show here.
+                LaunchedEffect(people != null && person == null) {
+                    if (people != null && person == null && backStack.lastOrNull() == key) back()
+                }
+                if (person != null) {
+                    PersonScreen(
+                        person = person,
+                        others = people.orEmpty().filter { it.id != person.id && !it.person.hidden },
+                        crop = faces::crop,
+                        canUndo = model.canUndo,
+                        columns = settings.gridColumns,
+                        onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
+                        onOpen = { backStack.add(PersonViewerKey(person.id, it.id)) },
+                        onRename = { faces.rename(person.id, it) },
+                        onMerge = faces::merge,
+                        onMove = faces::move,
+                        onRemove = { faces.remove(it, person.id) },
+                        onCover = { faces.setCover(person.id, it) },
+                        onBin = model::binAll,
+                        onUndo = { model.undo() },
+                        onBack = ::back,
+                    )
+                }
+            }
+            entry<PersonViewerKey> { key ->
+                val people by faces.people.collectAsStateWithLifecycle()
+                val liked by model.liked.collectAsStateWithLifecycle()
+                val photos = people?.firstOrNull { it.id == key.personId }?.photos
+                LaunchedEffect(people != null && photos == null) {
+                    if (people != null && photos == null && backStack.lastOrNull() == key) back()
+                }
+                if (photos != null) {
+                    ViewerScreen(
+                        photos = photos,
+                        startId = key.photoId,
+                        canUndo = model.canUndo,
+                        onBin = model::bin,
+                        liked = liked,
+                        onLike = model::toggleLike,
+                        onUndo = model::undo,
+                        onViewed = { model.lastViewedId = it },
+                        onClose = ::back,
+                    )
                 }
             }
             entry<GridKey> { key ->
@@ -269,7 +376,7 @@ private fun quickFade() = fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(
 
 private const val FADE_MILLIS = 150
 
-private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey
+private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey || this is PersonKey
 
 /** The photos of an album in the chosen order, or null while they are being sorted. */
 @Composable
@@ -287,6 +394,7 @@ private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
     ) {
         Choice("Albums", current == AlbumsKey) { onSelect(AlbumsKey) }
         Choice("Similar", current is SimilarKey) { onSelect(SimilarKey(null)) }
+        Choice("People", current == PeopleKey) { onSelect(PeopleKey) }
         Choice("Bin", current == BinKey) { onSelect(BinKey) }
     }
 }

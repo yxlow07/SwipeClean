@@ -1,0 +1,142 @@
+package app.swipeclean.core.faces
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** A person is listed once this many faces are theirs; until then they wait under "Others". */
+const val LISTED_FACES = 3
+/** SQLite takes a limited number of values in one statement. */
+private const val CHUNK = 500
+
+fun FloatArray.toBytes(): ByteArray =
+    ByteBuffer.allocate(size * 4).order(ByteOrder.LITTLE_ENDIAN).also { it.asFloatBuffer().put(this) }.array()
+
+fun ByteArray.toVector(): FloatArray =
+    FloatArray(size / 4).also { ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }
+
+/**
+ * Everything remembered about faces. The scan and your edits both go through here, one at a
+ * time, so neither writes over the other.
+ */
+class FaceStore(val dao: FaceDao, private val crops: File) {
+    private val lock = Mutex()
+    /** Goes up with every edit, so a running scan knows to read again. */
+    @Volatile var edits = 0
+        private set
+
+    val people = dao.observePeople()
+    val faces = dao.observeFaces()
+
+    /** The small square picture of one face. */
+    fun crop(faceId: Long): File = File(crops.apply { mkdirs() }, "$faceId.jpg")
+
+    suspend fun <T> writing(block: suspend () -> T): T = lock.withLock { block() }
+
+    private suspend fun editing(block: suspend () -> Unit) = lock.withLock {
+        block()
+        dao.prunePeople()
+        number()
+        edits++
+    }
+
+    suspend fun rename(personId: Long, name: String) = editing {
+        change(personId) { it.copy(name = name.trim().ifEmpty { null }) }
+    }
+
+    suspend fun setHidden(personId: Long, hidden: Boolean) = editing { change(personId) { it.copy(hidden = hidden) } }
+
+    suspend fun setCover(personId: Long, faceId: Long) = editing { change(personId) { it.copy(coverFaceId = faceId) } }
+
+    /** Every face of [from] becomes [into]'s, who keeps their own name if they have one. */
+    suspend fun merge(from: Long, into: Long) = editing {
+        if (from == into) return@editing
+        val moved = dao.faces().filter { it.personId == from }.map { it.id }
+        moved.chunked(CHUNK).forEach {
+            dao.assign(it, into, byHand = true)
+            dao.unreject(it, into)
+        }
+        val old = dao.people().firstOrNull { it.id == from }
+        change(into) { it.copy(name = it.name ?: old?.name) }
+        dao.deletePerson(from)
+    }
+
+    /** Gives faces to [to], or to a new person when it is null. */
+    suspend fun move(faceIds: List<Long>, to: Long?) = editing {
+        val target = to ?: dao.insert(Person())
+        faceIds.chunked(CHUNK).forEach {
+            dao.assign(it, target, byHand = true)
+            dao.unreject(it, target)
+        }
+        // Someone you made yourself is listed even with a single face.
+        if (to == null) {
+            val number = nextNumber()
+            change(target) { it.copy(number = number) }
+        }
+    }
+
+    /** "Not this person": they go to someone of their own, and are never put back. */
+    suspend fun remove(faceIds: List<Long>, from: Long) = editing {
+        dao.reject(faceIds.map { Rejection(it, from) })
+        val other = dao.insert(Person())
+        faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = false) }
+    }
+
+    /** Forgets faces of photos that no longer exist anywhere on the phone. */
+    suspend fun forget(mediaIds: List<Long>) = editing {
+        val gone = mediaIds.toHashSet()
+        val faces = faces.first().filter { it.mediaId in gone }.map { it.id }
+        faces.chunked(CHUNK).forEach {
+            dao.deleteFaces(it)
+            dao.deleteRejections(it)
+        }
+        mediaIds.chunked(CHUNK).forEach { dao.deleteScans(it) }
+        faces.forEach { crop(it).delete() }
+    }
+
+    /** Numbers those who now have enough faces. Call while [writing]. */
+    suspend fun number() {
+        val counts = faces.first().groupingBy { it.personId }.eachCount()
+        var next = nextNumber()
+        dao.people()
+            .filter { it.number == null && (counts[it.id] ?: 0) >= LISTED_FACES }
+            .sortedByDescending { counts[it.id] }
+            .forEach { dao.update(it.copy(number = next++)) }
+    }
+
+    private suspend fun nextNumber(): Int = (dao.people().maxOfOrNull { it.number ?: 0 } ?: 0) + 1
+
+    private suspend fun change(personId: Long, edit: (Person) -> Person) {
+        dao.people().firstOrNull { it.id == personId }?.let { dao.update(edit(it)) }
+    }
+
+    /** Everyone's faces in the form grouping needs. Call while [writing]. */
+    suspend fun vectors(): List<FaceVector> {
+        val fixed = dao.people().filter { it.name != null || it.hidden }.mapTo(HashSet()) { it.id }
+        val rejected = dao.rejections().groupBy({ it.faceId }, { it.personId })
+        return dao.faces().map { face ->
+            FaceVector(
+                id = face.id,
+                vector = face.embedding.toVector(),
+                owner = face.personId.takeIf { face.byHand || it in fixed },
+                current = face.personId,
+                banned = rejected[face.id]?.toSet().orEmpty(),
+            )
+        }
+    }
+
+    /** Looks at everything again. Names and your corrections stay. Call while [writing]. */
+    suspend fun regroup() {
+        val faces = vectors()
+        val before = faces.associate { it.id to it.current }
+        for (found in group(faces)) {
+            val person = found.person ?: dao.insert(Person())
+            found.faces.filter { before[it] != person }.chunked(CHUNK).forEach { dao.regroup(it, person) }
+        }
+        dao.prunePeople()
+        number()
+    }
+}

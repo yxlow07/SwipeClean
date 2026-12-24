@@ -1,0 +1,91 @@
+package app.swipeclean.feature.people
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.swipeclean.SwipeCleanApp
+import app.swipeclean.core.faces.FaceRef
+import app.swipeclean.core.faces.FaceScanWorker
+import app.swipeclean.core.faces.Person
+import app.swipeclean.core.faces.ScanState
+import app.swipeclean.core.media.MediaItem
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** One person with those of their faces whose photos can be shown. */
+data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: List<MediaItem>) {
+    val id: Long get() = person.id
+    val label: String get() = person.name ?: person.number?.let { "Face $it" } ?: "Unnamed"
+    /** Listed on the People page; the rest wait under "Others". */
+    val listed: Boolean get() = person.name != null || person.number != null
+    val cover: FaceRef get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxBy { it.score }
+}
+
+/** Largest first. People with nothing left to show are left out. */
+fun peopleOf(people: List<Person>, faces: List<FaceRef>, items: List<MediaItem>): List<PersonInfo> {
+    val byId = items.associateBy { it.id }
+    val grouped = faces.filter { it.mediaId in byId }.groupBy { it.personId }
+    return people.mapNotNull { person ->
+        val mine = grouped[person.id] ?: return@mapNotNull null
+        val photos = mine.map { it.mediaId }.distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
+        PersonInfo(person, mine, photos)
+    }.sortedByDescending { it.photos.size }
+}
+
+class PeopleViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as SwipeCleanApp
+    private val store = app.faces
+    private val items = MutableStateFlow<List<MediaItem>>(emptyList())
+
+    /** Null until read. */
+    val people: StateFlow<List<PersonInfo>?> = combine(store.people, store.faces, items, ::peopleOf)
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The albums faces are looked for in. Null until read, empty until chosen. */
+    val albums: StateFlow<Set<Long>?> =
+        app.settings.faceAlbums.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val scan: StateFlow<ScanState?> =
+        FaceScanWorker.state(application).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun crop(faceId: Long): File = store.crop(faceId)
+
+    /** The photos that exist and are not binned. */
+    fun show(visible: List<MediaItem>) {
+        items.value = visible
+    }
+
+    /** Picks up photos added since the last scan. Does nothing while one is running. */
+    fun resume() {
+        viewModelScope.launch {
+            if (app.settings.faceAlbums.first().isNotEmpty()) FaceScanWorker.start(app)
+        }
+    }
+
+    fun scan(albums: Set<Long>) {
+        viewModelScope.launch {
+            app.settings.setFaceAlbums(albums)
+            FaceScanWorker.start(app, restart = true)
+        }
+    }
+
+    fun rename(person: Long, name: String) = edit { store.rename(person, name) }
+    fun merge(from: Long, into: Long) = edit { store.merge(from, into) }
+    fun move(faces: List<Long>, to: Long?) = edit { store.move(faces, to) }
+    fun remove(faces: List<Long>, from: Long) = edit { store.remove(faces, from) }
+    fun setHidden(person: Long, hidden: Boolean) = edit { store.setHidden(person, hidden) }
+    fun setCover(person: Long, face: Long) = edit { store.setCover(person, face) }
+
+    private fun edit(change: suspend () -> Unit) {
+        viewModelScope.launch { change() }
+    }
+}
