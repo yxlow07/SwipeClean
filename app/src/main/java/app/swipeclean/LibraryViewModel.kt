@@ -1,8 +1,10 @@
 package app.swipeclean
 
 import android.app.Application
+import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.MediaItem
@@ -58,6 +60,31 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     /** The photo last shown full screen, so the grid can scroll back to it. */
     var lastViewedId: Long? = null
+
+    /** Photos swiped away but not yet moved to the system trash. */
+    val staged: StateFlow<List<BinEntry>> = app.database.bin().observeAll()
+        .map { entries -> entries.filter { it.trashedAt == null } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Binned in this session, most recent last. */
+    private val undoStack = mutableStateListOf<Long>()
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+
+    fun bin(photo: MediaItem) {
+        undoStack += photo.id
+        viewModelScope.launch {
+            app.database.bin().upsert(
+                listOf(BinEntry(photo.id, photo.sizeBytes, photo.takenAt, stagedAt = System.currentTimeMillis())),
+            )
+        }
+    }
+
+    /** Takes back the last binned photo and returns its ID. */
+    fun undo(): Long? {
+        val id = undoStack.removeLastOrNull() ?: return null
+        viewModelScope.launch { app.database.bin().remove(listOf(id)) }
+        return id
+    }
 
     fun refreshAccess() {
         access.value = getApplication<Application>().photoAccess()
