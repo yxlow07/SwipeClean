@@ -32,6 +32,8 @@ class ThumbnailFetcher(private val resolver: ContentResolver, private val data: 
     }
 }
 
+fun thumbnailKey(id: Long, modifiedAt: Long): String = "thumb:$id:$modifiedAt"
+
 class ThumbnailKeyer : Keyer<Thumbnail> {
-    override fun key(data: Thumbnail, options: Options): String = "thumb:${data.id}:${data.modifiedAt}"
+    override fun key(data: Thumbnail, options: Options): String = thumbnailKey(data.id, data.modifiedAt)
 }

@@ -1,0 +1,127 @@
+package app.swipeclean
+
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.provider.MediaStore
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.swipeclean.core.data.Accent
+import app.swipeclean.core.data.ThemeMode
+import app.swipeclean.core.media.MediaItem
+import app.swipeclean.feature.viewer.ViewerScreen
+import app.swipeclean.ui.theme.AppTheme
+import app.swipeclean.ui.theme.tokensFor
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ViewerGestureTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+    private val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+
+    // The app may always read what it created itself, so no permission is needed.
+    private val photos = List(3) { index ->
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gesture-test-$index.png")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/SwipeCleanTest")
+        }
+        val uri = resolver.insert(collection, values)!!
+        resolver.openOutputStream(uri)!!.use { out ->
+            val bitmap = Bitmap.createBitmap(900, 1600, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(listOf(Color.RED, Color.GREEN, Color.BLUE)[index])
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        MediaItem(uri.lastPathSegment!!.toLong(), 1, "Test", 1000, index.toLong(), 0)
+    }
+
+    private val binned = mutableListOf<Long>()
+    private var closed = 0
+
+    @After
+    fun removePhotos() {
+        photos.forEach { resolver.delete(it.uri, null) }
+    }
+
+    private fun show() {
+        compose.setContent {
+            AppTheme(tokensFor(ThemeMode.Dark, Accent.Cobalt)) {
+                ViewerScreen(
+                    photos = photos,
+                    startId = photos[0].id,
+                    stagedCount = 0,
+                    stagedBytes = 0,
+                    canUndo = false,
+                    onBin = { binned += it.id },
+                    onUndo = { null },
+                    onViewed = {},
+                    onClose = { closed++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+        Thread.sleep(1000) // the full image loads off the test clock
+    }
+
+    private val viewer get() = compose.onNodeWithTag("viewer")
+
+    @Test
+    fun swipeUpBins() {
+        show()
+        viewer.performTouchInput { swipeUp(startY = centerY, endY = top) }
+        compose.waitForIdle()
+        assertEquals(listOf(photos[0].id), binned)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun swipeDownCloses() {
+        show()
+        viewer.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+        assertEquals(emptyList<Long>(), binned)
+    }
+
+    @Test
+    fun swipeSidewaysOnlyBrowses() {
+        show()
+        viewer.performTouchInput { swipe(Offset(right * 0.9f, centerY), Offset(right * 0.1f, centerY), 150) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Long>(), binned)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun swipeStartingAtTheBottomEdgeDoesNothing() {
+        show()
+        viewer.performTouchInput { swipeUp(startY = bottom - 4, endY = top) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Long>(), binned)
+    }
+
+    @Test
+    fun zoomedPhotoCannotBeBinnedBySwiping() {
+        show()
+        viewer.performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        Thread.sleep(800)
+        viewer.performTouchInput { swipeUp(startY = centerY, endY = top) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Long>(), binned)
+    }
+}

@@ -20,10 +20,10 @@ Format: what happened, why, how to avoid it.
 - **Avoid:** use `set -o pipefail` or check the exit code, and commit in a separate step
   after seeing the result.
 
-## 2026-12-24: Guessed the cause of locked build folders, twice
+## 2026-12-24: Guessed the cause of locked build folders
 - **What happened:** `AccessDeniedException` and `Unable to delete directory` errors. I
-  blamed Android Studio and moved the output folder, and the errors came back.
-- **Why:** I changed things without confirming the cause. A long-lived Gradle daemon on
-  Windows holding files is the likeliest culprit.
-- **Avoid:** run command-line builds with `--no-daemon`, and confirm a cause before
-  writing it down as fact.
+  blamed Android Studio, then the Gradle daemon. The errors came back both times.
+- **Cause (tested):** something on this machine flags build folders read-only, and Java's
+  `Files.delete` cannot remove a read-only folder on Windows.
+- **Avoid:** test a theory before writing it down. To fix a stuck build, clear the flag:
+  `attrib -R "<build folder>\*" /S /D`, or delete the build folder from PowerShell.
