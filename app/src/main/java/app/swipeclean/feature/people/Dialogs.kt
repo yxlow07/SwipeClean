@@ -94,7 +94,7 @@ fun NameDialog(
                 .padding(14.dp),
         )
         LaunchedEffect(Unit) { focus.requestFocus() }
-        if (same != null) Text("You already have a ${same.label}. Saving merges the two.", style = Type.label)
+        if (same != null) Text("Someone is already called ${same.label}. Saving merges the two.", style = Type.label)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextAction("Cancel", onDismiss, filled = false)
             TextAction(if (same != null) "Merge" else "Save", ::done)

@@ -53,3 +53,6 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Holding an album or a photo opens a menu of actions ("right click"); holding and dragging
   still selects.
 - Videos need the basic controls: play/pause, a timeline that can be scrubbed, times, sound.
+- People page: faces found by an AI model and grouped as Face 1, Face 2, ...; names and
+  corrections are saved; a grid shows whole photos or face crops; only new photos are
+  scanned. You choose which albums; the scan runs in the background.
