@@ -21,6 +21,7 @@ class SimilarityTest {
         id, 0, hash, sharp,
         byteArrayOf((100 * cos(Math.toRadians(degrees.toDouble()))).toInt().toByte(), (100 * sin(Math.toRadians(degrees.toDouble()))).toInt().toByte()),
         flat = ByteArray(0),
+        colour = ByteArray(32),
     )
 
     @Test
@@ -56,7 +57,7 @@ class SimilarityTest {
     @Test
     fun flatImagesOnlyGroupWithNearIdenticalCopies() {
         fun flat(id: Long, shade: Int) = id to features(id, 0).second.let {
-            Features(id, 0, it.hash, 1f, it.embedding, ByteArray(16) { shade.toByte() })
+            Features(id, 0, it.hash, 1f, it.embedding, ByteArray(16) { shade.toByte() }, ByteArray(32))
         }
         val photos = listOf(photo(1), photo(2), photo(3))
         val groups = groupSimilar(photos, mapOf(flat(1, 200), flat(2, 200), flat(3, 210)))
@@ -72,6 +73,15 @@ class SimilarityTest {
         val afterBin = order.filter { it.id != order[0].id }
         assertEquals(order[1], afterBin[0])
         assertEquals(listOf(4L, 5L, 1L, 2L, 3L), order.map { it.id })
+    }
+
+    @Test
+    fun differentColoursNeverGroup() {
+        fun coloured(id: Long, value: Int) = id to features(id, 0).second.let {
+            Features(id, 0, it.hash, 1f, it.embedding, it.flat, ByteArray(32) { value.toByte() })
+        }
+        val groups = groupSimilar(listOf(photo(1), photo(2), photo(3)), mapOf(coloured(1, 0), coloured(2, 2), coloured(3, 40)))
+        assertEquals(listOf(1L, 2L), groups.single().photos.map { it.id })
     }
 
     @Test

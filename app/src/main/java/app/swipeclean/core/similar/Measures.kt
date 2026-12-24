@@ -57,3 +57,11 @@ fun difference(a: ByteArray, b: ByteArray): Float {
     for (i in a.indices) total += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
     return total.toFloat() / a.size
 }
+
+/** Mean difference between two signed colour signatures. */
+fun colourDistance(a: ByteArray, b: ByteArray): Float {
+    if (a.size != b.size || a.isEmpty()) return 0f
+    var total = 0
+    for (i in a.indices) total += kotlin.math.abs(a[i] - b[i])
+    return total.toFloat() / a.size
+}
