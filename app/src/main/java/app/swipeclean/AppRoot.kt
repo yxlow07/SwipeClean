@@ -142,6 +142,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         val context = LocalContext.current
                         AlbumGrid(
                             library.albums,
+                            columns = settings.albumColumns,
+                            onColumns = { columns -> model.update { it.copy(albumColumns = columns) } },
                             onOpen = { backStack.add(GridKey(it.id)) },
                             onFindSimilar = { backStack.add(SimilarKey(it.id)) },
                             onShare = { context.share(library.album(it.id)) },

@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.testTag
+import app.swipeclean.feature.grid.pinchColumns
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Maximize2
@@ -39,9 +42,13 @@ import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 
+val ALBUM_COLUMNS = 2..5
+
 @Composable
 fun AlbumGrid(
     albums: List<Album>,
+    columns: Int,
+    onColumns: (Int) -> Unit,
     onOpen: (Album) -> Unit,
     onFindSimilar: (Album) -> Unit,
     onShare: (Album) -> Unit,
@@ -50,9 +57,15 @@ fun AlbumGrid(
 ) {
     var menuFor by remember { mutableStateOf<Long?>(null) }
     val haptics = LocalHapticFeedback.current
+    // The gesture is set up once, so it reads the current values through these.
+    val count by rememberUpdatedState(columns)
+    val resize by rememberUpdatedState(onColumns)
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(150.dp),
-        modifier = modifier.fillMaxSize(),
+        columns = GridCells.Fixed(columns),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("albums")
+            .pinchColumns { step -> resize((count + step).coerceIn(ALBUM_COLUMNS)) },
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
