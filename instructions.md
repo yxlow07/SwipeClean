@@ -56,3 +56,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - People page: faces found by an AI model and grouped as Face 1, Face 2, ...; names and
   corrections are saved; a grid shows whole photos or face crops; only new photos are
   scanned. You choose which albums; the scan runs in the background.
+- When anything runs on a timer, check it every 2 minutes: errors, and is the output expected.

@@ -1,6 +1,19 @@
 package app.swipeclean.feature.settings
 
 import android.content.Intent
+import kotlin.math.roundToInt
+import app.swipeclean.ui.component.controlShape
+import app.swipeclean.ui.component.Slider
+import app.swipeclean.core.data.FACE_SIZES
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings as SystemSettings
@@ -92,6 +105,7 @@ fun SettingsScreen(
                     )
                 }
             }
+            FaceSize(settings.minFaceSize) { size -> onChange { it.copy(minFaceSize = size) } }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Confirmation dialogs", style = Type.title)
                 Text(
@@ -122,5 +136,33 @@ private fun Section(title: String, choices: @Composable () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices()
         }
+    }
+}
+
+/** The smallest face People shows, drawn at its true size within a photo. */
+@Composable
+private fun FaceSize(value: Float, onChange: (Float) -> Unit) {
+    val span = FACE_SIZES.endInclusive - FACE_SIZES.start
+    // What the finger is on; saved when it lifts.
+    var dragged by remember(value) { mutableStateOf(value) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Smallest face in People", style = Type.title)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().aspectRatio(4f / 3).clip(controlShape).background(Theme.colors.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(maxWidth * dragged).clip(CircleShape).background(Theme.colors.accent))
+        }
+        Text(
+            "Faces narrower than this in a photo are ignored: ${(dragged * 1000).roundToInt() / 10f}% of its longer side.",
+            color = Theme.colors.muted,
+        )
+        Slider(
+            fraction = (dragged - FACE_SIZES.start) / span,
+            description = "Smallest face",
+            onChange = { dragged = FACE_SIZES.start + it * span },
+            onDone = { onChange(dragged) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        )
     }
 }

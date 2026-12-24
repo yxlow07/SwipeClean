@@ -62,3 +62,11 @@ Format: what happened, why, how to avoid it.
   empty anyway. **Avoid:** check the state before and after, not only that nothing crashed.
 - Face covers could show blank because the row was saved before its picture file. **Avoid:**
   write the file first, then the row that points to it.
+
+- Waited on long runs without looking: a deadlocked test (a test helper took a lock that the
+  method had started taking itself) and a broken emulator each cost over 10 minutes.
+  **Avoid:** check every 2 minutes; when a method starts locking, search its callers.
+- Tested corrections only on named people, so edits to "Face N" were undone by regrouping.
+  **Avoid:** test each edit on the default state first.
+- Tuned face detection on small pictures only; selfie-sized faces were never found.
+  **Avoid:** test both extremes of size.

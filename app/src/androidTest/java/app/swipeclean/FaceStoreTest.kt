@@ -11,6 +11,7 @@ import app.swipeclean.core.faces.toBytes
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,17 +32,17 @@ class FaceStoreTest {
 
     private suspend fun face(degrees: Double, person: Long): Long {
         val radians = Math.toRadians(degrees)
-        val vector = floatArrayOf(cos(radians).toFloat(), sin(radians).toFloat())
+        val vector = FloatArray(64) { ((if (it % 2 == 0) cos(radians) else sin(radians)) / sqrt(32.0)).toFloat() }
         return dao.insert(
             Face(
-                mediaId = degrees.toLong(), left = 0f, top = 0f, right = 1f, bottom = 1f, score = 1f,
+                mediaId = degrees.toLong(), left = 0f, top = 0f, right = 1f, bottom = 1f, score = 1f, size = 0.2f,
                 embedding = vector.toBytes(), personId = person, crop = "none.jpg",
             ),
         )
     }
 
     private suspend fun who(face: Long) = dao.faces().first { it.id == face }.personId
-    private suspend fun regroup() = store.writing { store.regroup() }
+    private suspend fun regroup() = store.regroup()
 
     @Test
     fun namesMergesAndMovesSurviveRegrouping() = runBlocking {
@@ -69,6 +70,36 @@ class FaceStoreTest {
         regroup()
         assertEquals(List(3) { ann }, b.map { who(it) })
         assertEquals("Ann", dao.people().single { it.id == ann }.name)
+    }
+
+    @Test
+    fun correctionsHoldForPeopleWithoutNames() = runBlocking {
+        val first = dao.insert(Person())
+        val second = dao.insert(Person())
+        val a = List(3) { face(it * 5.0, first) }
+        val b = List(3) { face(180.0 + it * 5, second) }
+        store.writing { store.number() }
+
+        // Merging two that look nothing alike holds for both sides.
+        store.merge(second, first)
+        regroup()
+        assertEquals(List(6) { first }, (a + b).map { who(it) })
+
+        // A face taken out stays out, and the rest keep their person.
+        store.remove(listOf(a[0]), first)
+        regroup()
+        assertNotEquals(first, who(a[0]))
+        assertEquals(List(5) { first }, (a.drop(1) + b).map { who(it) })
+    }
+
+    @Test
+    fun facesFoundAfterAnEditCanStillBePlacedAgain() = runBlocking {
+        val ann = dao.insert(Person())
+        List(3) { face(it * 5.0, ann) }
+        store.rename(ann, "Ann")
+        val wrong = face(180.0, ann)
+        regroup()
+        assertNotEquals(ann, who(wrong))
     }
 
     @Test

@@ -11,6 +11,11 @@ import app.swipeclean.core.faces.ScanState
 import app.swipeclean.core.media.MediaItem
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,9 +35,9 @@ data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: 
 }
 
 /** Largest first. People with nothing left to show are left out. */
-fun peopleOf(people: List<Person>, faces: List<FaceRef>, items: List<MediaItem>): List<PersonInfo> {
+fun peopleOf(people: List<Person>, faces: List<FaceRef>, items: List<MediaItem>, minSize: Float): List<PersonInfo> {
     val byId = items.associateBy { it.id }
-    val grouped = faces.filter { it.mediaId in byId }.groupBy { it.personId }
+    val grouped = faces.filter { it.size >= minSize && it.mediaId in byId }.groupBy { it.personId }
     return people.mapNotNull { person ->
         val mine = grouped[person.id] ?: return@mapNotNull null
         val photos = mine.map { it.mediaId }.distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
@@ -40,13 +45,25 @@ fun peopleOf(people: List<Person>, faces: List<FaceRef>, items: List<MediaItem>)
     }.sortedByDescending { it.photos.size }
 }
 
+private const val FACES_PAUSE_MILLIS = 500L
+
 class PeopleViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
     private val store = app.faces
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
 
     /** Null until read. */
-    val people: StateFlow<List<PersonInfo>?> = combine(store.people, store.faces, items, ::peopleOf)
+    val people: StateFlow<List<PersonInfo>?> = combine(
+        store.people,
+        // A scan saves every few photos; reading every face that often would be wasted work.
+        store.faces.conflate().transform {
+            emit(it)
+            delay(FACES_PAUSE_MILLIS)
+        },
+        items,
+        app.settings.settings.map { it.minFaceSize }.distinctUntilChanged(),
+        ::peopleOf,
+    )
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 

@@ -23,6 +23,8 @@ private const val CROP_PX = 192
 /** How much of its surroundings a crop takes in. */
 private const val CROP_MARGIN = 1.4f
 private const val BATCH = 4
+/** After fewer new faces than this, placing them one by one is good enough. */
+private const val REGROUP_AFTER = 100
 
 /** Looks for faces in photos that are new or changed, and groups them as it goes. */
 class FaceScanner(
@@ -41,7 +43,11 @@ class FaceScanner(
     suspend fun scan(photos: List<MediaItem>, onProgress: suspend (done: Int, total: Int) -> Unit) =
         withContext(Dispatchers.Default) {
             val todo = pending(photos)
-            if (todo.isEmpty()) return@withContext
+            if (todo.isEmpty()) {
+                // A run that was stopped just before this step still owes it.
+                if (store.unsortedFaces() >= REGROUP_AFTER) store.regroup()
+                return@withContext
+            }
             onProgress(0, todo.size)
             val models = createModels()
             var matcher: Matcher? = null
@@ -60,23 +66,26 @@ class FaceScanner(
                     }
                     for ((photo, picture, faces) in found) save(photo, picture, faces, matcher!!)
                     store.number()
+                    store.addUnsorted(found.sumOf { it.third.size })
                 }
                 done += batch.size
                 onProgress(done, todo.size)
             }
             // Placing one at a time depends on the order, so finish by looking at everything.
-            store.writing { store.regroup() }
+            if (store.unsortedFaces() >= REGROUP_AFTER) store.regroup()
         }
 
     private suspend fun save(photo: MediaItem, picture: Bitmap?, found: List<FoundFace>, matcher: Matcher) {
         val old = dao.facesOf(photo.id)
         val rejected = if (old.isEmpty()) emptyList() else dao.rejections()
+        val here = HashSet<Long>()
         for (face in found) {
             // The photo was edited: what you said about the same face still holds.
             val before = old.firstOrNull { overlap(it, face) > 0.5f }
             val banned = rejected.filter { it.faceId == before?.id }.map { it.personId }.toSet()
             val vector = FaceVector(0, face.embedding, owner = before?.takeIf { it.byHand }?.personId, banned = banned)
-            val person = if (before != null) before.personId else matcher.place(vector) { dao.insert(Person()) }
+            val person = if (before != null) before.personId else matcher.place(vector, here) { dao.insert(Person()) }
+            here += person
             val crop = "${UUID.randomUUID()}.jpg"
             if (picture != null) saveCrop(picture, face, crop)
             val id = dao.insert(
@@ -87,6 +96,7 @@ class FaceScanner(
                     right = face.right,
                     bottom = face.bottom,
                     score = face.score,
+                    size = face.size,
                     embedding = face.embedding.toBytes(),
                     personId = person,
                     crop = crop,
