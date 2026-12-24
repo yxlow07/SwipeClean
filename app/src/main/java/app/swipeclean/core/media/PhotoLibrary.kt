@@ -6,8 +6,8 @@ import android.app.PendingIntent
 interface PhotoLibrary {
     suspend fun images(): List<MediaItem>
     suspend fun trashed(): List<MediaItem>
-    fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent
-    fun deleteRequest(ids: List<Long>): PendingIntent
+    suspend fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent
+    suspend fun deleteRequest(ids: List<Long>): PendingIntent
 }
 
 /** The library and the trash, read at the same moment. */

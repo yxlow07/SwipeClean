@@ -208,7 +208,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             // Heard from again when a run ends, even one that saved nothing.
             indexing.map { it == null }.distinctUntilChanged(),
         ) { open, library, found, _ ->
-            val photos = library.album(open.bucketId)
+            val photos = library.album(open.bucketId).filterNot { it.isVideo }
             val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt || it.id in app.indexer.failed }
             SimilarGroups(open.bucketId, groupSimilar(photos, found), complete)
         }
@@ -221,7 +221,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Looks at any photos in the album that have not been looked at yet. */
-    fun index(bucketId: Long?) = app.indexer.start(library.value.album(bucketId))
+    fun index(bucketId: Long?) = app.indexer.start(library.value.album(bucketId).filterNot { it.isVideo })
 
     /** The photo last shown full screen, so the grid can scroll back to it. */
     var lastViewedId: Long? = null

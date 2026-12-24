@@ -77,6 +77,8 @@ dependencies {
     implementation(libs.navigation3.ui)
     implementation(libs.coil.compose)
     implementation(libs.telephoto)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.compose)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     implementation(libs.sqlite.bundled)

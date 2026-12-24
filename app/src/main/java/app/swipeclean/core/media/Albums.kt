@@ -13,6 +13,7 @@ data class Album(
     val count: Int,
     val sizeBytes: Long,
     val cover: MediaItem,
+    val hasVideo: Boolean = false,
 )
 
 /** Albums ordered by their newest photo. */
@@ -20,7 +21,7 @@ fun albumsOf(items: List<MediaItem>): List<Album> = items
     .groupBy { it.bucketId }
     .map { (id, photos) ->
         val newest = photos.maxBy { it.takenAt }
-        Album(id, newest.bucketName, photos.size, photos.sumOf { it.sizeBytes }, newest)
+        Album(id, newest.bucketName, photos.size, photos.sumOf { it.sizeBytes }, newest, photos.any { it.isVideo })
     }
     .sortedByDescending { it.cover.takenAt }
 
@@ -46,3 +47,10 @@ fun formatSize(bytes: Long): String {
 }
 
 fun photoCount(count: Int): String = if (count == 1) "1 photo" else "$count photos"
+
+/** "Items" once a video is among them. */
+fun itemCount(count: Int, hasVideo: Boolean): String = when {
+    !hasVideo -> photoCount(count)
+    count == 1 -> "1 item"
+    else -> "$count items"
+}

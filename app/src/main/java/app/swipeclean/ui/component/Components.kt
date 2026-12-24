@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.formatDuration
 import app.swipeclean.core.media.thumbnail
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
@@ -62,11 +63,20 @@ fun PhotoTile(
     ) {
         AsyncImage(
             model = photo.thumbnail,
-            contentDescription = "Photo",
+            contentDescription = if (photo.isVideo) "Video" else "Photo",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
         overlay()
+        if (photo.isVideo) {
+            Text(
+                formatDuration(photo.durationMillis),
+                style = Type.counter,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), tileShape).padding(horizontal = 4.dp),
+            )
+        }
         if (selected) {
             Box(Modifier.fillMaxSize().border(3.dp, colors.accent, tileShape)) {
                 UnstyledIcon(

@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.SortOrder
 import app.swipeclean.core.media.formatSize
-import app.swipeclean.core.media.photoCount
+import app.swipeclean.core.media.itemCount
 import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.PhotoTile
@@ -109,7 +109,7 @@ fun GridScreen(
             val bytes = photos.sumOf { if (it.id in selected) it.sizeBytes else 0L }
             TopBar("${selected.size} selected", subtitle = formatSize(bytes), onBack = { selected = emptySet() })
         } else {
-            TopBar(title, subtitle = status ?: photoCount(photos.size), onBack = onBack) {
+            TopBar(title, subtitle = status ?: itemCount(photos.size, photos.any { it.isVideo }), onBack = onBack) {
                 if (canUndo) TextAction("Undo", onUndo, filled = false)
                 TextAction("Find similar", onFindSimilar, filled = false)
             }

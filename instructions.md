@@ -49,3 +49,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Screen transitions, including back, are a short fade. The owner disliked the default.
 - One app on the phone only: never install the debug copy there.
 - The plain spinning-icon loader looked bad to the owner; use the progress ring.
+- Videos belong in the app too, and motion ("live") photos should play.

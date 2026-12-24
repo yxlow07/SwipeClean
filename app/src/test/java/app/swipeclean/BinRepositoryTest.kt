@@ -25,8 +25,8 @@ class BinRepositoryTest {
     private object BrokenLibrary : PhotoLibrary {
         override suspend fun images(): List<MediaItem> = throw MediaUnavailableException()
         override suspend fun trashed(): List<MediaItem> = throw MediaUnavailableException()
-        override fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent = error("unused")
-        override fun deleteRequest(ids: List<Long>): PendingIntent = error("unused")
+        override suspend fun trashRequest(ids: List<Long>, trashed: Boolean): PendingIntent = error("unused")
+        override suspend fun deleteRequest(ids: List<Long>): PendingIntent = error("unused")
     }
 
     @Test

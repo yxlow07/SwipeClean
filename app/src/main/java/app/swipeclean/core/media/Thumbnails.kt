@@ -14,15 +14,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A small preview. Android keeps these cached, so the full file is not decoded again. */
-data class Thumbnail(val id: Long, val modifiedAt: Long)
+data class Thumbnail(val id: Long, val modifiedAt: Long, val type: MediaType)
 
-val MediaItem.thumbnail: Thumbnail get() = Thumbnail(id, modifiedAt)
+val MediaItem.thumbnail: Thumbnail get() = Thumbnail(id, modifiedAt, type)
 
 const val THUMBNAIL_PX = 384
 
 class ThumbnailFetcher(private val resolver: ContentResolver, private val data: Thumbnail) : Fetcher {
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val bitmap = resolver.loadThumbnail(mediaUri(data.id), Size(THUMBNAIL_PX, THUMBNAIL_PX), null)
+        val bitmap = resolver.loadThumbnail(mediaUri(data.id, data.type), Size(THUMBNAIL_PX, THUMBNAIL_PX), null)
         ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
     }
 

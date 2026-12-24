@@ -87,6 +87,8 @@ fun ViewerScreen(
     val pager = rememberPagerState(
         initialPage = photos.indexOfFirst { it.id == startId }.coerceAtLeast(0),
     ) { current.size }
+    // Sound stays as the user last set it while they browse. Off to begin with.
+    var muted by remember { mutableStateOf(true) }
     // Set after undo, so the restored photo is shown once it is back in the list.
     var focus by remember { mutableLongStateOf(-1L) }
 
@@ -135,6 +137,10 @@ fun ViewerScreen(
                         liked = item.id in liked || item.bucketName == LIKED_ALBUM,
                         onLike = { onLike(item) },
                         onDown = onClose,
+                        // Only the page in view plays.
+                        playing = page == pager.settledPage,
+                        muted = muted,
+                        onMuted = { muted = it },
                     )
                 }
             }
@@ -157,6 +163,9 @@ private fun SwipeablePhoto(
     onBin: () -> Unit,
     onLike: () -> Unit,
     onDown: () -> Unit,
+    playing: Boolean,
+    muted: Boolean,
+    onMuted: (Boolean) -> Unit,
 ) {
     // A heart that appears briefly after a double tap.
     val heart = remember { Animatable(0f) }
@@ -181,35 +190,21 @@ private fun SwipeablePhoto(
             }
     ) {
         val height = constraints.maxHeight.toFloat()
-        ZoomableAsyncImage(
-            model = remember(photo.id, photo.modifiedAt) {
-                ImageRequest.Builder(context)
-                    .data(photo.uri)
-                    .placeholderMemoryCacheKey(thumbnailKey(photo.id, photo.modifiedAt))
-                    .build()
-            },
-            contentDescription = "Photo",
-            state = image,
-            // Double tap likes. Zoomed in, it zooms back out; pinching still zooms.
-            onDoubleClick = remember {
-                DoubleClickToZoomListener { state, _ ->
-                    if ((state.zoomFraction ?: 0f) > 0.01f) {
-                        state.resetZoom()
-                    } else {
-                        val adding = !isLiked
-                        like()
-                        if (adding) scope.launch {
-                            heart.animateTo(1f, tween(150))
-                            heart.animateTo(0f, tween(250, delayMillis = 250))
-                        }
-                    }
-                }
-            },
-            modifier = Modifier
+        fun likeWithHeart() {
+            val adding = !isLiked
+            like()
+            if (adding) scope.launch {
+                heart.animateTo(1f, tween(150))
+                heart.animateTo(0f, tween(250, delayMillis = 250))
+            }
+        }
+        // The swipe and the tint belong to the page, whatever is on it.
+        Box(
+            Modifier
                 .fillMaxSize()
                 .draggable(
                     orientation = Orientation.Vertical,
-                    enabled = !zoomed,
+                    enabled = photo.isVideo || !zoomed,
                     state = rememberDraggableState { delta ->
                         offset += delta
                     },
@@ -238,7 +233,30 @@ private fun SwipeablePhoto(
                     val progress = (-offset / (height * BIN_DISTANCE)).coerceIn(0f, 1f)
                     if (progress > 0f) drawRect(tint, alpha = progress * MAX_TINT, blendMode = BlendMode.SrcAtop)
                 },
-        )
+        ) {
+            if (photo.isVideo) {
+                VideoPage(photo, playing, muted, onMuted, onDoubleTap = ::likeWithHeart)
+            } else {
+                ZoomableAsyncImage(
+                    model = remember(photo.id, photo.modifiedAt) {
+                        ImageRequest.Builder(context)
+                            .data(photo.uri)
+                            .placeholderMemoryCacheKey(thumbnailKey(photo.id, photo.modifiedAt))
+                            .build()
+                    },
+                    contentDescription = "Photo",
+                    state = image,
+                    // Double tap likes. Zoomed in, it zooms back out; pinching still zooms.
+                    onDoubleClick = remember {
+                        DoubleClickToZoomListener { state, _ ->
+                            if ((state.zoomFraction ?: 0f) > 0.01f) state.resetZoom() else likeWithHeart()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (playing && !zoomed) MotionPhoto(photo, muted, onMuted)
+            }
+        }
         UnstyledIcon(
             Lucide.Heart,
             contentDescription = null,
