@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.ScanState
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.photoCount
@@ -125,7 +127,7 @@ fun AlbumPicker(
 fun PeopleScreen(
     people: List<PersonInfo>?,
     scan: ScanState?,
-    crop: (Long) -> File,
+    crop: (FaceRef) -> File,
     onOpen: (PersonInfo) -> Unit,
     onRename: (Long, String) -> Unit,
     onMerge: (from: Long, into: Long) -> Unit,
@@ -160,7 +162,7 @@ fun PeopleScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AsyncImage(
-                model = crop(person.cover.id),
+                model = crop(person.cover),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface),
@@ -251,7 +253,7 @@ private fun ScanProgress(scan: ScanState) {
         )
         Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Theme.colors.surface)) {
             val done = if (total == null || total == 0) 0f else scan.done.toFloat() / total
-            Box(Modifier.fillMaxSize().fillMaxWidth(done).background(Theme.colors.accent))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Theme.colors.accent))
         }
     }
 }

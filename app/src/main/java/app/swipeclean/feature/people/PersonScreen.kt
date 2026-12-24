@@ -56,7 +56,7 @@ fun PersonScreen(
     person: PersonInfo,
     /** Everyone else, for moving faces and merging. */
     others: List<PersonInfo>,
-    crop: (Long) -> File,
+    crop: (FaceRef) -> File,
     canUndo: Boolean,
     columns: Int,
     onColumns: (Int) -> Unit,
@@ -139,7 +139,7 @@ fun PersonScreen(
                 if (entry.face == null) {
                     PhotoTile(entry.photo, onClick = null, selected = isSelected, modifier = tileModifier)
                 } else {
-                    FaceTile(crop(entry.face.id), isSelected, tileModifier)
+                    FaceTile(crop(entry.face), isSelected, tileModifier)
                 }
             }
             menu?.let { (at, fresh) ->

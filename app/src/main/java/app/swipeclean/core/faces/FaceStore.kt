@@ -32,7 +32,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     val faces = dao.observeFaces()
 
     /** The small square picture of one face. */
-    fun crop(faceId: Long): File = File(crops.apply { mkdirs() }, "$faceId.jpg")
+    fun crop(name: String): File = File(crops.apply { mkdirs() }, name)
 
     suspend fun <T> writing(block: suspend () -> T): T = lock.withLock { block() }
 
@@ -88,13 +88,14 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** Forgets faces of photos that no longer exist anywhere on the phone. */
     suspend fun forget(mediaIds: List<Long>) = editing {
         val gone = mediaIds.toHashSet()
+        val names = mediaIds.chunked(CHUNK).flatMap { dao.cropsOf(it) }
         val faces = faces.first().filter { it.mediaId in gone }.map { it.id }
         faces.chunked(CHUNK).forEach {
             dao.deleteFaces(it)
             dao.deleteRejections(it)
         }
         mediaIds.chunked(CHUNK).forEach { dao.deleteScans(it) }
-        faces.forEach { crop(it).delete() }
+        names.forEach { crop(it).delete() }
     }
 
     /** Numbers those who now have enough faces. Call while [writing]. */

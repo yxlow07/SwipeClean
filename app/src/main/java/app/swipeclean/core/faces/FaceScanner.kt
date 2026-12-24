@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import app.swipeclean.core.media.MediaItem
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -76,6 +77,8 @@ class FaceScanner(
             val banned = rejected.filter { it.faceId == before?.id }.map { it.personId }.toSet()
             val vector = FaceVector(0, face.embedding, owner = before?.takeIf { it.byHand }?.personId, banned = banned)
             val person = if (before != null) before.personId else matcher.place(vector) { dao.insert(Person()) }
+            val crop = "${UUID.randomUUID()}.jpg"
+            if (picture != null) saveCrop(picture, face, crop)
             val id = dao.insert(
                 Face(
                     mediaId = photo.id,
@@ -86,17 +89,17 @@ class FaceScanner(
                     score = face.score,
                     embedding = face.embedding.toBytes(),
                     personId = person,
+                    crop = crop,
                     byHand = before?.byHand == true,
                 ),
             )
             dao.reject(banned.map { Rejection(id, it) })
-            if (picture != null) saveCrop(picture, face, id)
         }
         if (old.isNotEmpty()) {
             val ids = old.map { it.id }
             dao.deleteFaces(ids)
             dao.deleteRejections(ids)
-            ids.forEach { store.crop(it).delete() }
+            old.forEach { store.crop(it.crop).delete() }
         }
         // A picture that cannot be read is not tried again until it changes.
         dao.upsert(FaceScan(photo.id, photo.modifiedAt))
@@ -118,7 +121,7 @@ class FaceScanner(
         if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
     }.getOrNull()
 
-    private fun saveCrop(picture: Bitmap, face: FoundFace, id: Long) {
+    private fun saveCrop(picture: Bitmap, face: FoundFace, name: String) {
         val box = squareAround(
             face.left * picture.width,
             face.top * picture.height,
@@ -129,7 +132,7 @@ class FaceScanner(
         )
         val square = Bitmap.createBitmap(picture, box.left, box.top, box.side, box.side)
         val small = Bitmap.createScaledBitmap(square, CROP_PX, CROP_PX, true)
-        store.crop(id).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        store.crop(name).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }
 
     /** Share of the area covered by either box that both cover. */

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.theme.Theme
@@ -106,7 +107,7 @@ fun NameDialog(
 fun PersonPicker(
     title: String,
     people: List<PersonInfo>,
-    crop: (Long) -> File,
+    crop: (FaceRef) -> File,
     onDismiss: () -> Unit,
     onPick: (PersonInfo) -> Unit,
     onNew: (() -> Unit)? = null,
@@ -123,7 +124,7 @@ fun PersonPicker(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AsyncImage(
-                        model = crop(person.cover.id),
+                        model = crop(person.cover),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(48.dp).clip(CircleShape),

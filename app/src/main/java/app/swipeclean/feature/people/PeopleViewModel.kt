@@ -57,7 +57,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     val scan: StateFlow<ScanState?> =
         FaceScanWorker.state(application).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun crop(faceId: Long): File = store.crop(faceId)
+    fun crop(face: FaceRef): File = store.crop(face.crop)
 
     /** The photos that exist and are not binned. */
     fun show(visible: List<MediaItem>) {
