@@ -54,12 +54,25 @@ Test photos were created by `adb`, so the app did not own them.
 | Trash, restore, delete request from screen | dialog | no dialog | no dialog |
 | Direct change without a request | refused | refused | works |
 | List and thumbnail others' trashed photos | works | works | works |
-| Delete request from a delayed background job | not tested | works | not tested |
+| Delete request from a background job | not tested | works when the job is forced; natural scheduling not observed | not tested |
 
 So **all-files access is not needed** and the app does not ask for it. Media management
 worked with only `READ_MEDIA_IMAGES`; without that permission nothing can be listed.
 
-Not yet tested: your phone, a locked or dozing device, partial photo access.
+Not yet tested: your phone, a locked or dozing device, partial photo access, deleting a
+photo that is already in the trash.
+
+### Purge safety rules
+
+A mistake here permanently deletes the wrong photo.
+
+1. Only delete photos the app itself recorded. Other apps' trash is never touched.
+2. Before deleting, the media ID must be in the system trash now **and** its size and date
+   must match what was recorded. On a mismatch, forget the record and delete nothing.
+3. A request succeeding proves nothing: query again and update only confirmed items.
+4. Reconcile on open and on library changes, so a photo restored or deleted elsewhere
+   leaves the bin.
+5. Background deletion goes in one batched request.
 
 ## 4. Similarity sorting
 
