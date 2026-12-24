@@ -8,7 +8,10 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Takes in types of media. Images first; other types later.
 - Gallery with albums. Opening an album lets you browse its photos.
 - **Swipe up to delete.** (Stated twice.)
-- "Swipe down to clean" (meaning not yet confirmed, see plan.md, Open questions).
+- Swipe down in the viewer goes back to the album (confirmed 2026-12-24).
+- Bin timer: 14 days by default; choices 3, 7, 14, 28.
+- For personal use, not the Play Store.
+- The owner will connect their phone for testing later.
 - Advanced sorting: a lightweight, fast AI model (XGBoost or something else) that sorts
   by similarity, so unwanted photos can be mass deleted.
 - Deleted items go to a dedicated bin and are deleted after a set timer.

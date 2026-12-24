@@ -1,17 +1,18 @@
 # SwipeClean plan
 
-Status: **waiting for your review.** Nothing is built yet.
+Status: **approved.** Building in milestone order.
 
-## 1. Open questions
+## 1. Decisions
 
-1. **What does swipe down do?** You wrote "swipe down to clean". I have assumed **keep**:
-   the photo is marked as reviewed and the next one appears. Sideways swipes browse
-   without deciding anything.
-2. **Bin timer.** Proposed: default 14 days, choices of 3, 7, 14 or 28.
-3. **Play Store or personal use?** This affects permission declarations and how much
-   release work is needed.
-4. **Do you have a physical Android phone?** The emulator is fine for features but its
-   speed numbers mean little.
+| Question | Answer |
+|---|---|
+| Swipe down in the viewer | Go back to the album. There is no "keep" action |
+| Bin timer | 14 days by default; 3, 7, 14 or 28 |
+| Distribution | Personal use, not the Play Store |
+| Test device | The owner's phone, connected later |
+
+**Phone safety:** destructive tests run only on the emulator. On the phone they use a
+dedicated album of test images, after asking.
 
 ## 2. Scope of version 1
 
@@ -40,6 +41,9 @@ This is the part Android constrains the most.
   delete now" action, never as a dialog thrown at you on launch.
 - **If you decline a dialog**, the photos stay staged and the bin shows them as "not moved
   yet".
+- **All-files access (to be tested):** this is for personal use, so the app may ask for this
+  broad permission if testing shows it allows silent and background deletion. It would let
+  the app read and change every file in shared storage. It stays your choice.
 - **Restore** returns the photo from the trash. Nothing is copied into app storage, so
   uninstalling never loses a file that Android has not already expired.
 
@@ -89,7 +93,7 @@ the space you are about to get back.
 | Muted text | `#5F6571` | `#9BA1AD` | `#9BA1AD` |
 | Accent | `#2F4BD8` | `#8C9EFF` | `#8C9EFF` |
 | Bin | `#C92A3E` | `#FF7482` | `#FF7482` |
-| Keep | `#0C7A5B` | `#55D3AC` | `#55D3AC` |
+| Suggested keep | `#0C7A5B` | `#55D3AC` | `#55D3AC` |
 
 - **Themes:** system, light, dark, black, wallpaper colours (Android 12+), plus a choice
   of accent. A theme is one data class of tokens, so adding one is a few lines.
@@ -111,7 +115,7 @@ Albums                  Album grid              Viewer
 | +-------+ +-------+|  | +----+ +----+ +----+| |       photo        |
 | Camera    Screens  |  | +----+ +----+ +----+| |                    |
 | 340, 1.2 GB  ...   |  | +----+ +----+ +----+| |                    |
-| +-------+ +-------+|  |                    |  |  Bin   Undo   Keep |
+| +-------+ +-------+|  |                    |  |    Bin      Undo    |
 | Albums  Similar Bin|  | Find similar       |  +--------------------+
 +--------------------+  +--------------------+
 
@@ -135,13 +139,13 @@ card around every item, no decorative labels, gradients or entrance animations.
 | Gesture | Result |
 |---|---|
 | Swipe up | Bin, then next photo |
-| Swipe down | Keep, then next photo |
+| Swipe down | Back to the album, scrolled to this photo. Staged photos stay staged |
 | Swipe left or right | Browse |
 | Pinch or double tap | Zoom. Swipe to bin or keep is off while zoomed |
 | Tap | Show or hide controls |
 
 Drags that start in the system gesture area at the bottom are ignored, so going home never
-bins a photo. The Bin, Keep and Undo buttons do the same things for accessibility.
+bins a photo. Back, Bin and Undo buttons do the same things for accessibility.
 
 ## 6. Architecture
 
@@ -179,7 +183,7 @@ no-dialog option needs Android 12. Compile and target API 37.
 
 **Permissions:** `READ_MEDIA_IMAGES` (Android 13+), including partial access on 14+;
 `READ_EXTERNAL_STORAGE` up to Android 12; optional `MANAGE_MEDIA`; notifications
-(optional). Play requires a declaration for broad photo access.
+(optional). No Play declarations are needed for personal use.
 
 **Build machine:** the `java` on your PATH is 1.8, so Gradle will use Android Studio's
 bundled JDK 25.

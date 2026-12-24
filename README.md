@@ -3,7 +3,7 @@
 An Android gallery for clearing out photos quickly: swipe up to bin a photo, group
 look-alikes, and remove them in bulk. Binned photos are deleted after a timer.
 
-**Status: planning.** There is no app code yet. See [plan.md](plan.md).
+**Status: in development.** See [plan.md](plan.md).
 
 ## Planned features
 - Albums and photo grid
