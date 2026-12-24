@@ -16,6 +16,10 @@ private const val SIMILAR = 0.82f
 private const val BURST_MILLIS = 120_000L
 /** A lower bar for photos whose outlines (hashes) already match. */
 private const val SIMILAR_WITH_SAME_HASH = 0.70f
+/** Flat images must be this close pixel for pixel: a copy or a resend, not just a layout. */
+private const val SAME_FLAT_IMAGE = 1.0f
+/** A shot this much softer than the best of its group is not worth keeping. */
+private const val CLEARLY_BLURRED = 0.5f
 private const val SAME_HASH_BITS = 6
 /** Retakes and bursts happen close together, so embeddings are only compared this far apart. */
 private const val TIME_WINDOW = 200
@@ -25,6 +29,10 @@ data class SimilarGroup(val photos: List<MediaItem>, val best: MediaItem) {
     val extras: List<MediaItem> get() = photos.filter { it.id != best.id }
     val extraBytes: Long get() = extras.sumOf { it.sizeBytes }
 }
+
+/** What was learned about a photo, unless the file has changed since. */
+private fun Map<Long, Features>.current(photo: MediaItem): Features? =
+    this[photo.id]?.takeIf { it.modifiedAt == photo.modifiedAt }
 
 private class Entry(val photo: MediaItem, val features: Features) {
     val norm = sqrt(features.embedding.sumOf { it * it }.toFloat())
@@ -43,7 +51,7 @@ private fun cosine(a: Entry, b: Entry): Float {
  * of a group, not with any member, so a chain of small changes cannot join unrelated ones.
  */
 fun groupSimilar(photos: List<MediaItem>, features: Map<Long, Features>): List<SimilarGroup> {
-    val entries = photos.sortedBy { it.takenAt }.mapNotNull { photo -> features[photo.id]?.let { Entry(photo, it) } }
+    val entries = photos.sortedBy { it.takenAt }.mapNotNull { photo -> features.current(photo)?.let { Entry(photo, it) } }
     val taken = BooleanArray(entries.size)
     val groups = mutableListOf<SimilarGroup>()
     for (i in entries.indices) {
@@ -53,20 +61,26 @@ fun groupSimilar(photos: List<MediaItem>, features: Map<Long, Features>): List<S
         for (j in i + 1 until entries.size) {
             if (taken[j]) continue
             val other = entries[j]
-            val sameHash = java.lang.Long.bitCount(first.features.hash xor other.features.hash) <= SAME_HASH_BITS
-            if (j - i > TIME_WINDOW && !sameHash) continue
-            val needed = when {
-                sameHash -> SIMILAR_WITH_SAME_HASH
-                other.photo.takenAt - first.photo.takenAt <= BURST_MILLIS -> SIMILAR_IN_BURST
-                else -> SIMILAR
+            val isMatch = if (first.features.flat.isNotEmpty() || other.features.flat.isNotEmpty()) {
+                difference(first.features.flat, other.features.flat) <= SAME_FLAT_IMAGE
+            } else {
+                val sameHash = java.lang.Long.bitCount(first.features.hash xor other.features.hash) <= SAME_HASH_BITS
+                val needed = when {
+                    sameHash -> SIMILAR_WITH_SAME_HASH
+                    other.photo.takenAt - first.photo.takenAt <= BURST_MILLIS -> SIMILAR_IN_BURST
+                    else -> SIMILAR
+                }
+                (j - i <= TIME_WINDOW || sameHash) && cosine(first, other) >= needed
             }
-            if (cosine(first, other) >= needed) {
+            if (isMatch) {
                 members += other
                 taken[j] = true
             }
         }
         if (members.size > 1) {
-            val best = members.maxWith(compareBy<Entry> { it.features.sharpness }.thenBy { it.photo.sizeBytes })
+            // Sharpness also rises with contrast, so it only rules out blur. Then the larger file wins.
+            val sharpest = members.maxOf { it.features.sharpness }
+            val best = members.filter { it.features.sharpness >= sharpest * CLEARLY_BLURRED }.maxBy { it.photo.sizeBytes }
             groups += SimilarGroup(members.map { it.photo }, best.photo)
         }
     }
@@ -82,4 +96,4 @@ fun List<MediaItem>.bySimilarity(features: Map<Long, Features>): List<MediaItem>
 
 /** Blurriest first. Photos not looked at yet go last. */
 fun List<MediaItem>.byBlur(features: Map<Long, Features>): List<MediaItem> =
-    sortedBy { features[it.id]?.sharpness ?: Float.MAX_VALUE }
+    sortedBy { features.current(it)?.sharpness ?: Float.MAX_VALUE }

@@ -36,3 +36,24 @@ fun sharpness(grey: IntArray, width: Int, height: Int): Float {
     val mean = sum / count
     return (squares / count - mean * mean).toFloat()
 }
+
+/**
+ * True when most of the image is one shade, as in screenshots, chats and documents. The
+ * embedding sees their shared layout rather than what they say.
+ */
+fun isFlat(grey: IntArray): Boolean {
+    val counts = IntArray(32)
+    for (value in grey) counts[value / 8]++
+    val commonest = (0 until 32).maxOf { counts[it] + (counts.getOrNull(it + 1) ?: 0) }
+    return commonest > grey.size * FLAT_SHARE
+}
+
+private const val FLAT_SHARE = 0.55
+
+/** Mean brightness difference between two equally sized grey images, 0 to 255. */
+fun difference(a: ByteArray, b: ByteArray): Float {
+    if (a.size != b.size || a.isEmpty()) return 255f
+    var total = 0
+    for (i in a.indices) total += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+    return total.toFloat() / a.size
+}

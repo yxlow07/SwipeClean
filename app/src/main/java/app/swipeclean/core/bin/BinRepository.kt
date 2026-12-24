@@ -5,7 +5,6 @@ import app.swipeclean.core.data.BinDao
 import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.PhotoLibrary
-import app.swipeclean.core.media.Snapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,12 +30,15 @@ class BinRepository(private val dao: BinDao, private val media: PhotoLibrary) {
     suspend fun unstage(ids: List<Long>) = dao.remove(ids)
 
     /** Must only run with access to all photos, or unseen photos would look deleted. */
-    suspend fun reconcile(snapshot: Snapshot? = null) = reconciling.withLock {
+    /**
+     * The device is read inside the lock. A snapshot taken earlier could predate a request
+     * that has since finished, and make its photos look like they are gone.
+     */
+    suspend fun reconcile() = reconciling.withLock {
         val entries = dao.all()
         if (entries.isEmpty()) return@withLock
         // A failed query throws here, before anything is forgotten.
-        val (present, trashed) = snapshot ?: Snapshot(media.images(), media.trashed())
-        val changes = reconcile(entries, present, trashed)
+        val changes = reconcile(entries, media.images(), media.trashed())
         changes.forget.chunked(500).forEach { dao.remove(it) }
         changes.nowTrashed.chunked(500).forEach { dao.markTrashed(it, System.currentTimeMillis()) }
     }

@@ -38,6 +38,7 @@ fun SimilarScreen(
     title: String,
     groups: List<SimilarGroup>?,
     progress: Progress?,
+    complete: Boolean,
     canUndo: Boolean,
     onBin: (List<MediaItem>) -> Unit,
     onUndo: () -> Unit,
@@ -60,8 +61,8 @@ fun SimilarScreen(
         when {
             groups == null -> Message("Comparing photos", "This happens on your phone and only takes long the first time.", Modifier.weight(1f))
             groups.isEmpty() -> Message(
-                if (progress == null) "No look-alikes" else "Nothing alike yet",
-                if (progress == null) "Every photo here is different enough from the others." else "Groups appear as photos are compared.",
+                if (complete) "No look-alikes" else "Nothing alike yet",
+                if (complete) "Every photo here is different enough from the others." else "Some photos have not been compared yet.",
                 Modifier.weight(1f),
             )
             else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
