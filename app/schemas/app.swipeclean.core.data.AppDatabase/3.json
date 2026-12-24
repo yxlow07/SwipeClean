@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "5d3637f2135bcfa54278366db0dff9ec",
+    "identityHash": "0f0be9506ff4dad6ceb4d3e296c92b0d",
     "entities": [
       {
         "tableName": "bin",
@@ -140,7 +140,7 @@
       },
       {
         "tableName": "face",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mediaId` INTEGER NOT NULL, `left` REAL NOT NULL, `top` REAL NOT NULL, `right` REAL NOT NULL, `bottom` REAL NOT NULL, `score` REAL NOT NULL, `embedding` BLOB NOT NULL, `personId` INTEGER NOT NULL, `crop` TEXT NOT NULL, `byHand` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mediaId` INTEGER NOT NULL, `left` REAL NOT NULL, `top` REAL NOT NULL, `right` REAL NOT NULL, `bottom` REAL NOT NULL, `score` REAL NOT NULL, `size` REAL NOT NULL, `embedding` BLOB NOT NULL, `personId` INTEGER NOT NULL, `crop` TEXT NOT NULL, `byHand` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -181,6 +181,12 @@
           {
             "fieldPath": "score",
             "columnName": "score",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "size",
+            "columnName": "size",
             "affinity": "REAL",
             "notNull": true
           },
@@ -288,7 +294,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5d3637f2135bcfa54278366db0dff9ec')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0f0be9506ff4dad6ceb4d3e296c92b0d')"
     ]
   }
 }

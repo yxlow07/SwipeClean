@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -25,6 +26,9 @@ private val retentionChoices = listOf(3, 7, 14, 28)
 /** Debug builds also offer zero, meaning one minute, to test expiry. */
 fun retentionChoices(debuggable: Boolean): List<Int> = if (debuggable) listOf(0) + retentionChoices else retentionChoices
 
+/** The smallest face shown under People, as a fraction of the photo's longer side. */
+val FACE_SIZES = 0.025f..0.15f
+
 data class Settings(
     val theme: ThemeMode = ThemeMode.System,
     val accent: Accent = Accent.Cobalt,
@@ -32,6 +36,7 @@ data class Settings(
     val sort: SortOrder = SortOrder.Newest,
     val gridColumns: Int = 3,
     val albumColumns: Int = 2,
+    val minFaceSize: Float = 0.04f,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -42,6 +47,7 @@ private val retentionKey = intPreferencesKey("retention_days")
 private val sortKey = stringPreferencesKey("sort")
 private val columnsKey = intPreferencesKey("grid_columns")
 private val albumColumnsKey = intPreferencesKey("album_columns")
+private val faceSizeKey = floatPreferencesKey("min_face_size")
 private val likesKey = stringSetPreferencesKey("likes")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 
@@ -80,6 +86,7 @@ class SettingsStore(private val context: Context) {
             preferences[retentionKey] = new.retentionDays
             preferences[sortKey] = new.sort.name
             preferences[columnsKey] = new.gridColumns
+            preferences[faceSizeKey] = new.minFaceSize
             preferences[albumColumnsKey] = new.albumColumns
         }
     }
@@ -92,6 +99,7 @@ class SettingsStore(private val context: Context) {
             retentionDays = preferences[retentionKey]?.takeIf { it in allowed } ?: defaults.retentionDays,
             sort = preferences[sortKey].toEnum(defaults.sort),
             gridColumns = preferences[columnsKey] ?: defaults.gridColumns,
+            minFaceSize = preferences[faceSizeKey] ?: defaults.minFaceSize,
             albumColumns = preferences[albumColumnsKey] ?: defaults.albumColumns,
         )
     }

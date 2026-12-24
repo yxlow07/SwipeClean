@@ -15,6 +15,8 @@ class FaceVector(
     val current: Long? = null,
     /** People you said this is not. */
     val banned: Set<Long> = emptySet(),
+    /** Two faces in one photo are two people, unless you say otherwise. */
+    val photo: Long? = null,
 )
 
 /** [person] is null for a group that needs a new person. */
@@ -31,6 +33,7 @@ private class Look(dimensions: Int, var owner: Long?) {
     var size = 0
     val faces = ArrayList<Long>()
     val banned = HashSet<Long>()
+    val photos = HashSet<Long>()
     /** While scanning, the person these belong to. */
     var person = 0L
 
@@ -39,6 +42,7 @@ private class Look(dimensions: Int, var owner: Long?) {
         size++
         faces += face.id
         banned += face.banned
+        face.photo?.let { photos += it }
     }
 
     fun take(other: Look) {
@@ -46,6 +50,7 @@ private class Look(dimensions: Int, var owner: Long?) {
         size += other.size
         faces += other.faces
         banned += other.banned
+        photos += other.photos
         owner = owner ?: other.owner
     }
 
@@ -59,6 +64,8 @@ private class Look(dimensions: Int, var owner: Long?) {
         val theirs = other.owner
         if (mine != null && theirs != null && mine != theirs) return false
         if (mine != null && mine in other.banned) return false
+        val oneOfYours = mine != null && mine == theirs
+        if (!oneOfYours && photos.any { it in other.photos }) return false
         return theirs == null || theirs !in banned
     }
 }
@@ -89,12 +96,13 @@ class Matcher(known: List<FaceVector>, private val threshold: Float = SAME_PERSO
     }
 
     /** The person this face belongs to; [newPerson] is called if it is nobody known. */
-    suspend fun place(face: FaceVector, newPerson: suspend () -> Long): Long {
+    /** [taken] are the people already found in the same photo. */
+    suspend fun place(face: FaceVector, taken: Set<Long> = emptySet(), newPerson: suspend () -> Long): Long {
         var best: Look? = null
         var bestLikeness = threshold
         for (look in looks) {
             val likeness = look.likeness(face.vector)
-            if (likeness >= bestLikeness && look.person !in face.banned) {
+            if (likeness >= bestLikeness && look.person !in face.banned && look.person !in taken) {
                 best = look
                 bestLikeness = likeness
             }
@@ -130,6 +138,7 @@ fun group(faces: List<FaceVector>, threshold: Float = SAME_PERSON): List<Group> 
             if (look.owner != face.owner && face.owner != null) continue
             val owner = look.owner
             if (owner != null && owner in face.banned) continue
+            if (face.photo in look.photos && (owner == null || owner != face.owner)) continue
             val likeness = look.likeness(face.vector)
             if (likeness >= bestLikeness) {
                 best = look

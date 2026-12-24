@@ -9,6 +9,7 @@ import app.swipeclean.core.faces.toBytes
 import app.swipeclean.core.faces.toVector
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -40,6 +41,13 @@ class ClusteringTest {
         // Each step is alike enough on its own; the first and last are opposites.
         val groups = grouped(*Array(7) { face(it + 1L, it * 30.0) })
         assertEquals(true, groups.none { 1L in it && 7L in it })
+    }
+
+    @Test
+    fun twoFacesInOnePhotoAreTwoPeople() = runTest {
+        fun at(id: Long, photo: Long) = FaceVector(id, floatArrayOf(1f, 0f), photo = photo)
+        assertEquals(2, group(listOf(at(1, 9), at(2, 9), at(3, 8))).size)
+        assertEquals(8L, Matcher(listOf(FaceVector(1, floatArrayOf(1f, 0f), current = 7))).place(at(2, 9), setOf(7)) { 8L })
     }
 
     @Test
@@ -82,8 +90,11 @@ class ClusteringTest {
 
     @Test
     fun embeddingsSurviveStorage() {
-        val vector = floatArrayOf(0.25f, -1f, 3.5f)
-        assertArrayEquals(vector, vector.toBytes().toVector(), 0f)
+        // 512 values of length 1, as the model gives.
+        val raw = FloatArray(512) { sin(it * 1.7).toFloat() }
+        val length = sqrt(raw.map { it * it }.sum())
+        val vector = FloatArray(512) { raw[it] / length }
+        assertArrayEquals(vector, vector.toBytes().toVector(), 0.002f)
     }
 }
 

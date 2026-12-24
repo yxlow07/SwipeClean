@@ -333,3 +333,15 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - `feature/people/`: the screens and their view model.
 - Anything you name, move, merge or hide is fixed; regrouping leaves it alone.
 - Speed on the phone is not measured yet.
+
+### Review fixes (2026-12-24)
+
+- A second detection pass at 400 px finds large faces; one pass missed almost all over 650 px.
+- Smallest face kept: 32 px of the 1280 px picture. People shows faces from 4% of the long
+  side by default (slider in Settings).
+- Two faces in one photo are two people unless you merge them.
+- At 30,000 faces on the desktop: placing 48 s over the whole scan, a full regroup 69 s. The
+  phone will be slower; not measured.
+- Checked on the emulator: three photos of three people each gave each person all three
+  photos; the slider at maximum left only the large faces. 20 device tests passed.
+- A person's **Photos** view shows whole photos; square crops hid people at the sides.

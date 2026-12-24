@@ -8,20 +8,9 @@ import com.composeunstyled.Text
 import app.swipeclean.ui.theme.Type
 import app.swipeclean.core.media.formatDuration
 import androidx.media3.exoplayer.SeekParameters
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -63,6 +52,7 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.thumbnail
 import app.swipeclean.ui.component.IconAction
+import app.swipeclean.ui.component.Slider
 import app.swipeclean.ui.theme.Theme
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Lucide
@@ -130,9 +120,10 @@ private fun Controls(
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(if (paused) Lucide.Play else Lucide.Pause, if (paused) "Play" else "Pause", { onPaused(!paused) })
         Text(formatDuration(shown), style = Type.counter)
-        SeekBar(
+        Slider(
             fraction = (shown.toFloat() / length).coerceIn(0f, 1f),
-            onScrub = {
+            description = "Timeline",
+            onChange = {
                 // Jumps between key frames while dragging, which keeps up with the finger.
                 player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 scrub = it
@@ -146,52 +137,10 @@ private fun Controls(
                 }
                 scrub = null
             },
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).testTag("timeline"),
         )
         Text(formatDuration(durationMillis), style = Type.counter, color = Theme.colors.muted)
         SoundButton(muted, onMuted, Theme.colors.text)
-    }
-}
-
-/** Drag or tap to move through a video. It keeps the touch, so nothing else pages or swipes. */
-@Composable
-private fun SeekBar(fraction: Float, onScrub: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    val scrub by rememberUpdatedState(onScrub)
-    val done by rememberUpdatedState(onDone)
-    val track = Theme.colors.muted.copy(alpha = 0.35f)
-    val accent = Theme.colors.accent
-    Canvas(
-        modifier
-            .height(48.dp)
-            .testTag("timeline")
-            .semantics {
-                contentDescription = "Timeline"
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                setProgress {
-                    scrub(it.coerceIn(0f, 1f))
-                    done()
-                    true
-                }
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    fun move(x: Float) = scrub((x / size.width).coerceIn(0f, 1f))
-                    val down = awaitFirstDown()
-                    down.consume()
-                    move(down.position.x)
-                    drag(down.id) {
-                        it.consume()
-                        move(it.position.x)
-                    }
-                    done()
-                }
-            },
-    ) {
-        val y = size.height / 2
-        val x = size.width * fraction
-        drawLine(track, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
-        drawLine(accent, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
-        drawCircle(accent, 8.dp.toPx(), Offset(x, y))
     }
 }
 

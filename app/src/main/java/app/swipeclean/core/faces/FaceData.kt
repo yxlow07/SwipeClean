@@ -32,6 +32,8 @@ class Face(
     val right: Float,
     val bottom: Float,
     val score: Float,
+    /** Width as a fraction of the longer side of the photo. */
+    val size: Float,
     val embedding: ByteArray,
     val personId: Long,
     /** File name of the small square picture of this face, written before the row is. */
@@ -48,19 +50,28 @@ data class Rejection(val faceId: Long, val personId: Long)
 @Entity(tableName = "face_scan")
 data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
 
+data class FaceCount(val personId: Long, val faces: Int)
+
 /** A face without its embedding, which is all a screen needs. */
-data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val crop: String)
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String)
 
 @Dao
 interface FaceDao {
     @Query("SELECT * FROM person")
     fun observePeople(): Flow<List<Person>>
 
-    @Query("SELECT id, mediaId, personId, score, crop FROM face")
+    @Query("SELECT id, mediaId, personId, score, size, crop FROM face")
     fun observeFaces(): Flow<List<FaceRef>>
 
     @Query("SELECT * FROM person")
     suspend fun people(): List<Person>
+
+    /** Read from the index alone, so the embeddings stay on disk. */
+    @Query("SELECT personId, COUNT(*) AS faces FROM face GROUP BY personId")
+    suspend fun counts(): List<FaceCount>
+
+    @Query("UPDATE face SET byHand = 1 WHERE personId IN (:people)")
+    suspend fun lock(people: List<Long>)
 
     @Query("SELECT * FROM face")
     suspend fun faces(): List<Face>

@@ -51,6 +51,8 @@ fun PhotoTile(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    /** Fill the square, or show the whole picture inside it. */
+    scale: ContentScale = ContentScale.Crop,
     overlay: @Composable () -> Unit = {},
 ) {
     val colors = Theme.colors
@@ -64,7 +66,7 @@ fun PhotoTile(
         AsyncImage(
             model = photo.thumbnail,
             contentDescription = if (photo.isVideo) "Video" else "Photo",
-            contentScale = ContentScale.Crop,
+            contentScale = scale,
             modifier = Modifier.fillMaxSize(),
         )
         overlay()
