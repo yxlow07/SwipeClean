@@ -2,7 +2,10 @@ package app.swipeclean.ui.component
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,17 +22,62 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.thumbnail
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
+import coil3.compose.AsyncImage
 import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
 
 val controlShape = RoundedCornerShape(12.dp)
+private val tileShape = RoundedCornerShape(2.dp)
+
+/** A thumbnail in a grid. [overlay] draws labels on top of it. */
+@Composable
+fun PhotoTile(
+    photo: MediaItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    overlay: @Composable () -> Unit = {},
+) {
+    val colors = Theme.colors
+    Box(
+        modifier
+            .clip(tileShape)
+            .background(colors.surface)
+            .semantics { this.selected = selected }
+            .clickable(onClick = onClick),
+    ) {
+        AsyncImage(
+            model = photo.thumbnail,
+            contentDescription = "Photo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        overlay()
+        if (selected) {
+            Box(Modifier.fillMaxSize().border(3.dp, colors.accent, tileShape)) {
+                UnstyledIcon(
+                    Lucide.Check,
+                    contentDescription = null,
+                    modifier = Modifier.align(Alignment.TopEnd).background(colors.accent).padding(2.dp).size(18.dp),
+                    tint = colors.onAccent,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun IconAction(

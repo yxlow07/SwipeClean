@@ -36,6 +36,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Access can be changed in system settings while the app is in the background.
-        model.refreshAccess()
+        model.onResume()
     }
 }
