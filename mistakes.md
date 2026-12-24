@@ -49,3 +49,8 @@ Format: what happened, why, how to avoid it.
 - **Why:** I added a decorative animation nobody asked for, and offered placement choices in
   words without showing them.
 - **Avoid:** a dragged photo follows the finger. For placement questions, show a sketch.
+
+## 2026-12-24: Test photos copied to the phone were invisible to apps
+- **What happened:** 37 of 38 pushed photos did not show in the app.
+- **Why:** they stayed "pending" in MediaStore; the old scan broadcast does not publish them.
+- **Avoid:** after `adb push`, check `is_pending` before trusting a test on those files.

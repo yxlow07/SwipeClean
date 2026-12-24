@@ -259,6 +259,23 @@ or database work on the main thread, R8, Baseline Profile, Macrobenchmark.
 | Indexing and grouping 5,652 photos from nothing | about 110 s |
 | Install size (arm64) | 28 MB |
 
+### Measured on the Galaxy S22 Ultra (release build, 26,875 photos)
+
+| Measure | Result |
+|---|---|
+| Cold start to albums | about 0.16 s |
+| Flinging a grid of 20,762 photos | 1.9% janky frames, median 7 ms |
+| Paging the viewer | 1.8% janky frames, median 5 ms |
+| Memory (PSS) | about 300 MB |
+
+Measured before the viewer layout changes. Swipe, bin, restore and liking work on Android 16.
+
+### Changes after first use on the phone
+- Viewer: fixed top bar, photo with margins, flat half-oval bin button. No Like button.
+- Swipe up bins past half the photo area or on a flick; the photo reddens as it rises.
+- Double tap likes. Liked photos move to `Pictures/SwipeClean Liked` when the album is left.
+  Silent moving needs `ACCESS_MEDIA_LOCATION` as well as media management.
+
 ## 8. Milestones
 
 Each is a `feature/...` branch, merged into `main` with a merge commit once its check

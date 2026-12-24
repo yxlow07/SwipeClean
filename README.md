@@ -5,8 +5,8 @@ look-alikes, and remove them in bulk. Binned photos are deleted after a timer. E
 runs on the phone. The app does not have the network permission; a usage-statistics
 uploader that comes with MediaPipe is blocked by removing it.
 
-**Status:** version 0.1 works on an Android 17 emulator. Not yet tried on a real phone, so
-speed is unmeasured. See [plan.md](plan.md).
+**Status:** version 0.1, checked on an Android 17 emulator and a Galaxy S22 Ultra (Android 16).
+The bin timer's background deletion has not been tried on a phone. See [plan.md](plan.md).
 
 ## What it does
 - Albums and a photo grid, sorted by date, size, similarity or blur
