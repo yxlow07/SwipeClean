@@ -29,11 +29,15 @@ This is the part Android constrains the most.
   disappear from other gallery apps too.
 - **Dialogs:** Android asks you to confirm each such request. Granting the optional
   "media management" access in Settings should remove the dialog (to be verified).
-- **Timer:** the app stores when you binned each photo. Android's own expiry is read-only
-  and typically 30 days, so app timers stay below that.
+- **Timer:** starts when the move to system trash succeeds, not at the swipe. Staged photos
+  never expire. Android's own expiry is read-only and typically 30 days, so app timers stay
+  below that.
 - **Limit to know about:** the app cannot be relied on to delete in the background at the
-  exact minute. Expired photos are deleted the next time you open the app, a notification
+  exact minute. Expired photos are purged the next time you open the app, a notification
   can remind you, and Android removes them at about 30 days regardless.
+- **Confirmations without media management access:** the purge, "Empty bin" and "Restore"
+  each need a system confirmation. Expired photos are offered as one "N photos expired,
+  delete now" action, never as a dialog thrown at you on launch.
 - **If you decline a dialog**, the photos stay staged and the bin shows them as "not moved
   yet".
 - **Restore** returns the photo from the trash. Nothing is copied into app storage, so
@@ -57,6 +61,17 @@ alike. So:
 - Output is a list of groups, biggest saving first. Each suggests one photo to keep and a
   "Select the rest" action. **Nothing is ever deleted without your action.**
 - XGBoost could later rank "likely to delete" from your own swipe history.
+
+### Sort order in an album
+
+| Sort | Order |
+|---|---|
+| Date | Newest or oldest first (default: newest) |
+| Size | Largest first |
+| Similarity | Look-alikes side by side, biggest groups first |
+| Blur | Blurriest first |
+
+The viewer follows the chosen order, so you can sort by similarity and then swipe through.
 
 ## 5. Design
 
@@ -192,11 +207,11 @@ passes.
 | # | Branch | Delivers | Done when |
 |---|---|---|---|
 | 0 | `feature/scaffold` | Project, theme skeleton | Empty app builds and runs on the emulator |
-| 1 | `feature/media-access` | Permissions; trash, restore, delete spike | Each works on a real file, with and without media management access; background behaviour recorded |
-| 2 | `feature/albums` | Albums and grid | 5,000 photos scroll smoothly |
+| 1 | `feature/media-access` | Permissions; trash, restore, delete spike | Each works on a real file, with and without media management access. Recorded: background behaviour; whether trashed photos the app does not own can be listed and thumbnailed; whether media management works with only `READ_MEDIA_IMAGES`; behaviour on an API 30 emulator image (to be installed) |
+| 2 | `feature/albums` | Albums and grid, date and size sorting | 5,000 photos scroll smoothly |
 | 3 | `feature/viewer` | Swipe, zoom, staging, undo | Staged photos survive the app being killed |
 | 4 | `feature/bin` | Commit, countdown, restore, expiry | Expired items are purged on next open (tested with a fake clock) |
-| 5 | `feature/similar` | Indexing, groups, bulk select | Known duplicates and bursts group correctly; indexing target measured |
+| 5 | `feature/similar` | Indexing, groups, bulk select, similarity and blur sorting | Known duplicates and bursts group correctly; indexing target measured |
 | 6 | `feature/themes` | All themes, settings, accessibility | Every screen checked in every theme |
 | 7 | `feature/performance` | Baseline Profile, benchmarks | Section 7 targets measured and reported |
 

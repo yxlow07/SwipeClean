@@ -28,4 +28,3 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Keep `instructions.md`: what the owner said.
 - Write a `README.md`.
 - Plan first and let the owner read it before building.
-- No attribution lines in commit messages or PR descriptions.
