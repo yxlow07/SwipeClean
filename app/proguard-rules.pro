@@ -6,3 +6,6 @@
 
 # MediaPipe logs through Flogger, which finds its caller by class name at run time.
 -keep class com.google.common.flogger.** { *; }
+
+# OpenCV is called from native code by these names.
+-keep class org.opencv.** { *; }

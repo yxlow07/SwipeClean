@@ -299,3 +299,29 @@ the bin design changes while that is still cheap.
 
 Tests: unit tests for timer, grouping and repository logic; UI tests for the swipe
 gestures.
+
+## People (face grouping)
+
+A People tab: faces found and grouped on the phone, named and corrected by you. Albums to
+scan are chosen by you; the scan runs in the background; only new photos are scanned.
+
+Milestones: 1 model test (done), 2 scan and store, 3 grouping and People grid,
+4 person page and editing, 5 phone run.
+
+### Model test (2026-12-24)
+
+Faces found with YuNet, lined up by their five points, then grouped by average linkage.
+Precision: of the pairs put together, how many were the same person. Recall: of the pairs
+that belong together, how many were put together.
+
+| Set | SFace (38 MB) at 0.40 | MobileFaceNet (14 MB) at 0.35 |
+|---|---|---|
+| LFW, 3,639 faces, 817 people | 0.985 / 0.988 | 0.999 / 0.984 |
+| Georgia Tech, 750 faces, 50 people | 1.000 / 1.000 | 1.000 / 1.000 |
+| FG-NET, 993 faces, ages 0 to 69 | 0.731 / 0.638 | 0.949 / 0.622 |
+
+**Chosen: MobileFaceNet, similarity 0.35.** The threshold was picked on these same sets, so
+expect your own photos to do somewhat worse; it gets checked on the phone.
+
+The device gives the same numbers as the desktop (four photos, similarity 1.000), about
+60 ms a face on the emulator. The arm64 APK grew from 31 MB to 78 MB. No network permission.
