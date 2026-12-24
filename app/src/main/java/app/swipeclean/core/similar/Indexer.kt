@@ -22,7 +22,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 private const val MODEL = "mobilenet_v3_small.tflite"
 private const val BATCH = 16
@@ -44,6 +46,8 @@ class Indexer(
     /** Null when there is nothing left to do. */
     val progress: StateFlow<Progress?> = running
     private var job: Job? = null
+    /** Photos a finished run could not look at, so nothing waits for them for ever. */
+    val failed: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     /** The photos the current run was asked to cover. */
     private var requested = emptySet<Long>()
 
@@ -61,9 +65,15 @@ class Indexer(
             val known = dao.stamps().associate { it.mediaId to it.modifiedAt }
             val todo = photos.filter { known[it.id] != it.modifiedAt }
             if (todo.isEmpty()) return@launch
+            running.value = Progress(0, todo.size)
             try {
                 createEmbedder().use { embedder -> index(todo, embedder) }
             } finally {
+                // A run that was replaced has not failed; its successor carries on.
+                if (isActive) {
+                    val saved = dao.stamps().mapTo(HashSet()) { it.mediaId }
+                    failed += todo.map { it.id }.filter { it !in saved }
+                }
                 running.value = null
             }
         }

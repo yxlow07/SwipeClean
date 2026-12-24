@@ -40,6 +40,7 @@ import app.swipeclean.feature.permission.SelectedOnlyNotice
 import app.swipeclean.feature.settings.SettingsScreen
 import app.swipeclean.feature.similar.SimilarScreen
 import app.swipeclean.feature.viewer.ViewerScreen
+import app.swipeclean.ui.component.BusyOverlay
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
@@ -168,18 +169,21 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     if (settings.sort.needsFeatures) {
                         LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
                     }
-                    GridScreen(
-                        title = album.firstOrNull()?.bucketName ?: "Album",
-                        photos = album,
-                        sort = settings.sort,
-                        scrollTo = model.lastViewedId,
-                        onSort = { order -> model.update { it.copy(sort = order) } },
-                        onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
-                        onFindSimilar = { backStack.add(SimilarKey(key.bucketId)) },
-                        status = progress?.takeIf { settings.sort.needsFeatures }
-                            ?.let { "Looking at photos, ${it.done} of ${it.total}" },
-                        onBack = ::back,
-                    )
+                    val sorting = progress?.takeIf { settings.sort.needsFeatures }
+                    BusyOverlay(sorting != null, "Looking at photos, ${sorting?.done} of ${sorting?.total}") {
+                        GridScreen(
+                            title = album.firstOrNull()?.bucketName ?: "Album",
+                            photos = album,
+                            sort = settings.sort,
+                            scrollTo = model.lastViewedId,
+                            onSort = { order -> model.update { it.copy(sort = order) } },
+                            onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
+                            onFindSimilar = { backStack.add(SimilarKey(key.bucketId)) },
+                            status = progress?.takeIf { settings.sort.needsFeatures }
+                                ?.let { "Looking at photos, ${it.done} of ${it.total}" },
+                            onBack = ::back,
+                        )
+                    }
                 }
             }
             entry<ViewerKey> { key ->
@@ -202,24 +206,30 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             entry<SimilarKey> { key ->
                 val result by model.similar.collectAsStateWithLifecycle()
                 val progress by model.indexing.collectAsStateWithLifecycle()
-                LaunchedEffect(key.bucketId, library.items.size) {
+                LaunchedEffect(key.bucketId, library.items) {
                     model.open(key.bucketId)
                     if (!library.loading) model.index(key.bucketId)
                 }
-                Column(Modifier.fillMaxSize()) {
-                    SimilarScreen(
-                        title = "Similar",
-                        groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
-                        progress = progress,
-                        complete = result?.complete == true,
-                        canUndo = model.canUndo,
-                        onBin = model::binAll,
-                        onUndo = { model.undo() },
-                        modifier = Modifier.weight(1f),
-                        // From the bottom bar this is a top-level screen with no back arrow.
-                        onBack = if (key.bucketId == null) null else ::back,
-                    )
-                    if (key.bucketId == null) BottomBar(key, ::show)
+                val current = result?.takeIf { it.bucketId == key.bucketId }
+                BusyOverlay(
+                    busy = current?.complete != true || progress != null,
+                    label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" } ?: "Finding look-alikes",
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        SimilarScreen(
+                            title = "Similar",
+                            groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
+                            progress = progress,
+                            complete = result?.complete == true,
+                            canUndo = model.canUndo,
+                            onBin = model::binAll,
+                            onUndo = { model.undo() },
+                            modifier = Modifier.weight(1f),
+                            // From the bottom bar this is a top-level screen with no back arrow.
+                            onBack = if (key.bucketId == null) null else ::back,
+                        )
+                        if (key.bucketId == null) BottomBar(key, ::show)
+                    }
                 }
             }
         },
