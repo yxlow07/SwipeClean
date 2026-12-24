@@ -41,5 +41,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - A red tint on the photo grows as it is swiped up.
 - After binning, the next photo is shown.
 - Swipe up moves the photo straight up, and bins it once half of it is gone.
-- The bin control is a flat half oval, 60% of the width and not tall, with a 12dp trash icon only:
+- The bin control is a flat half oval, 60% of the width and not tall, with a 20dp trash icon only:
   no words or numbers.
