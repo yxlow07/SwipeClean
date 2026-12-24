@@ -4,7 +4,8 @@ import android.app.PendingIntent
 import app.swipeclean.core.data.BinDao
 import app.swipeclean.core.data.BinEntry
 import app.swipeclean.core.media.MediaItem
-import app.swipeclean.core.media.MediaSource
+import app.swipeclean.core.media.PhotoLibrary
+import app.swipeclean.core.media.Snapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,7 +19,7 @@ private const val REQUEST_LIMIT = 2000
  * Requests are fire and forget: whatever the user answers, [reconcile] reads the real
  * state afterwards and updates the records.
  */
-class BinRepository(private val dao: BinDao, private val media: MediaSource) {
+class BinRepository(private val dao: BinDao, private val media: PhotoLibrary) {
     val entries: Flow<List<BinEntry>> = dao.observeAll()
     private val reconciling = Mutex()
 
@@ -30,10 +31,12 @@ class BinRepository(private val dao: BinDao, private val media: MediaSource) {
     suspend fun unstage(ids: List<Long>) = dao.remove(ids)
 
     /** Must only run with access to all photos, or unseen photos would look deleted. */
-    suspend fun reconcile() = reconciling.withLock {
+    suspend fun reconcile(snapshot: Snapshot? = null) = reconciling.withLock {
         val entries = dao.all()
         if (entries.isEmpty()) return@withLock
-        val changes = reconcile(entries, media.images(), media.trashed())
+        // A failed query throws here, before anything is forgotten.
+        val (present, trashed) = snapshot ?: Snapshot(media.images(), media.trashed())
+        val changes = reconcile(entries, present, trashed)
         changes.forget.chunked(500).forEach { dao.remove(it) }
         changes.nowTrashed.chunked(500).forEach { dao.markTrashed(it, System.currentTimeMillis()) }
     }

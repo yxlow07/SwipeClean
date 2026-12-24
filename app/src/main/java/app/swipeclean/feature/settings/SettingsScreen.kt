@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.data.Accent
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.data.ThemeMode
+import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.data.retentionChoices
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.TextAction
@@ -30,12 +35,16 @@ import com.composeunstyled.Text
 fun SettingsScreen(
     settings: Settings,
     canManageMedia: Boolean,
+    /** How many binned photos would already be expired with a timer of this many days. */
+    wouldExpire: (Int) -> Int,
     onChange: ((Settings) -> Settings) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    var pending by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier.fillMaxSize()) {
         TopBar("Settings", onBack = onBack)
@@ -56,11 +65,31 @@ fun SettingsScreen(
                     }
                 }
             }
-            Section("Delete binned photos after") {
-                (if (debuggable) listOf(0) + retentionChoices else retentionChoices).forEach { days ->
-                    Choice(if (days == 0) "1 minute" else "$days days", settings.retentionDays == days) {
-                        onChange { it.copy(retentionDays = days) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Section("Delete binned photos after") {
+                    retentionChoices(debuggable).forEach { days ->
+                        Choice(retentionLabel(days), settings.retentionDays == days) {
+                            if (wouldExpire(days) > 0) pending = days
+                            else {
+                                pending = null
+                                onChange { it.copy(retentionDays = days) }
+                            }
+                        }
                     }
+                }
+                pending?.let { days ->
+                    Text(
+                        "${photoCount(wouldExpire(days))} already in the bin would be deleted right away.",
+                        color = Theme.colors.bin,
+                    )
+                    TextAction(
+                        "Use ${retentionLabel(days)} and delete them",
+                        {
+                            pending = null
+                            onChange { it.copy(retentionDays = days) }
+                        },
+                        color = Theme.colors.bin,
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -83,6 +112,8 @@ fun SettingsScreen(
         }
     }
 }
+
+private fun retentionLabel(days: Int): String = if (days == 0) "1 minute" else "$days days"
 
 @Composable
 private fun Section(title: String, choices: @Composable () -> Unit) {

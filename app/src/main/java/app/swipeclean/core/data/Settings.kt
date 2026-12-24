@@ -1,6 +1,7 @@
 package app.swipeclean.core.data
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -18,7 +19,10 @@ enum class Accent(val label: String) {
     Cobalt("Cobalt"), Teal("Teal"), Plum("Plum"), Amber("Amber")
 }
 
-val retentionChoices = listOf(3, 7, 14, 28)
+private val retentionChoices = listOf(3, 7, 14, 28)
+
+/** Debug builds also offer zero, meaning one minute, to test expiry. */
+fun retentionChoices(debuggable: Boolean): List<Int> = if (debuggable) listOf(0) + retentionChoices else retentionChoices
 
 data class Settings(
     val theme: ThemeMode = ThemeMode.System,
@@ -35,6 +39,9 @@ private val retentionKey = intPreferencesKey("retention_days")
 private val sortKey = stringPreferencesKey("sort")
 
 class SettingsStore(private val context: Context) {
+    private val allowed =
+        retentionChoices(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+
     val settings: Flow<Settings> = context.store.data.map(::read)
 
     suspend fun update(change: (Settings) -> Settings) {
@@ -52,7 +59,7 @@ class SettingsStore(private val context: Context) {
         return Settings(
             theme = preferences[themeKey].toEnum(defaults.theme),
             accent = preferences[accentKey].toEnum(defaults.accent),
-            retentionDays = preferences[retentionKey] ?: defaults.retentionDays,
+            retentionDays = preferences[retentionKey]?.takeIf { it in allowed } ?: defaults.retentionDays,
             sort = preferences[sortKey].toEnum(defaults.sort),
         )
     }
