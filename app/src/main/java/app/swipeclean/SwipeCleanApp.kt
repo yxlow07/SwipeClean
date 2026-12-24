@@ -1,6 +1,7 @@
 package app.swipeclean
 
 import android.app.Application
+import android.util.Log
 import app.swipeclean.core.bin.BinRepository
 import app.swipeclean.core.bin.PurgeWorker
 import app.swipeclean.core.data.AppDatabase
@@ -12,6 +13,7 @@ import app.swipeclean.core.similar.Indexer
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +25,9 @@ class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
     val settings by lazy { SettingsStore(this) }
     val bin by lazy { BinRepository(database.bin(), media) }
     val indexer by lazy {
-        Indexer(this, database.features(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        // A failed run must not take the app down; the next one carries on.
+        val log = CoroutineExceptionHandler { _, error -> Log.e("SwipeClean", "Indexing failed", error) }
+        Indexer(this, database.features(), CoroutineScope(SupervisorJob() + Dispatchers.Default + log))
     }
 
     override fun onCreate() {

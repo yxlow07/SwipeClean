@@ -51,12 +51,19 @@ class Features(
     val hash: Long,
     val sharpness: Float,
     val embedding: ByteArray,
+    /** A small grey copy, kept only for flat images such as screenshots. Otherwise empty. */
+    val flat: ByteArray,
 )
+
+data class Stamp(val mediaId: Long, val modifiedAt: Long)
 
 @Dao
 interface FeaturesDao {
     @Query("SELECT * FROM features")
     fun observeAll(): Flow<List<Features>>
+
+    @Query("SELECT mediaId, modifiedAt FROM features")
+    suspend fun stamps(): List<Stamp>
 
     @Upsert
     suspend fun upsert(features: List<Features>)

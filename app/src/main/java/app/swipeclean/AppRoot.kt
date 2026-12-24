@@ -196,6 +196,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         title = "Similar",
                         groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
                         progress = progress,
+                        complete = result?.complete == true,
                         canUndo = model.canUndo,
                         onBin = model::binAll,
                         onUndo = { model.undo() },

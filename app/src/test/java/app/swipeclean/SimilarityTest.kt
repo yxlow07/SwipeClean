@@ -20,12 +20,13 @@ class SimilarityTest {
     private fun features(id: Long, degrees: Int, sharp: Float = 1f, hash: Long = id * 0x1111111111L) = id to Features(
         id, 0, hash, sharp,
         byteArrayOf((100 * cos(Math.toRadians(degrees.toDouble()))).toInt().toByte(), (100 * sin(Math.toRadians(degrees.toDouble()))).toInt().toByte()),
+        flat = ByteArray(0),
     )
 
     @Test
-    fun alikePhotosAreGroupedAndTheSharpestIsKept() {
+    fun alikePhotosAreGroupedAndABlurredOneIsNotKept() {
         val photos = listOf(photo(1), photo(2), photo(3))
-        val groups = groupSimilar(photos, mapOf(features(1, 0, 5f), features(2, 10, 9f), features(3, 90)))
+        val groups = groupSimilar(photos, mapOf(features(1, 0, 2f), features(2, 10, 9f), features(3, 90)))
         assertEquals(listOf(1L, 2L), groups.single().photos.map { it.id })
         assertEquals(2L, groups.single().best.id)
         assertEquals(listOf(1L), groups.single().extras.map { it.id })
@@ -44,6 +45,33 @@ class SimilarityTest {
         val features = mapOf(features(1, 0, 5f), features(2, 90, 1f), features(3, 5, 9f))
         assertEquals(listOf(1L, 3L, 2L), photos.bySimilarity(features).map { it.id })
         assertEquals(listOf(2L, 1L, 3L), photos.byBlur(features).map { it.id })
+    }
+
+    @Test
+    fun amongSharpShotsTheLargerFileIsKept() {
+        val groups = groupSimilar(listOf(photo(1, size = 900), photo(2)), mapOf(features(1, 0, 6f), features(2, 5, 9f)))
+        assertEquals(1L, groups.single().best.id)
+    }
+
+    @Test
+    fun flatImagesOnlyGroupWithNearIdenticalCopies() {
+        fun flat(id: Long, shade: Int) = id to features(id, 0).second.let {
+            Features(id, 0, it.hash, 1f, it.embedding, ByteArray(16) { shade.toByte() })
+        }
+        val photos = listOf(photo(1), photo(2), photo(3))
+        val groups = groupSimilar(photos, mapOf(flat(1, 200), flat(2, 200), flat(3, 210)))
+        assertEquals(listOf(1L, 2L), groups.single().photos.map { it.id })
+    }
+
+    @Test
+    fun binningFromAGroupKeepsTheRestOfItNext() {
+        val photos = listOf(photo(1), photo(2), photo(3), photo(4, size = 5000), photo(5, size = 5000))
+        val features = mapOf(features(1, 0), features(2, 3), features(3, 6), features(4, 90), features(5, 93))
+        val order = photos.bySimilarity(features)
+        // The viewer keeps this order and only removes what was binned.
+        val afterBin = order.filter { it.id != order[0].id }
+        assertEquals(order[1], afterBin[0])
+        assertEquals(listOf(4L, 5L, 1L, 2L, 3L), order.map { it.id })
     }
 
     @Test

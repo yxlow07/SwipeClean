@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "73a0832830955ce04358c65f8c61d30d",
+    "identityHash": "85295d5843fe1f34c458c9031a1a8879",
     "entities": [
       {
         "tableName": "bin",
@@ -47,7 +47,7 @@
       },
       {
         "tableName": "features",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaId` INTEGER NOT NULL, `modifiedAt` INTEGER NOT NULL, `hash` INTEGER NOT NULL, `sharpness` REAL NOT NULL, `embedding` BLOB NOT NULL, PRIMARY KEY(`mediaId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaId` INTEGER NOT NULL, `modifiedAt` INTEGER NOT NULL, `hash` INTEGER NOT NULL, `sharpness` REAL NOT NULL, `embedding` BLOB NOT NULL, `flat` BLOB NOT NULL, PRIMARY KEY(`mediaId`))",
         "fields": [
           {
             "fieldPath": "mediaId",
@@ -78,6 +78,12 @@
             "columnName": "embedding",
             "affinity": "BLOB",
             "notNull": true
+          },
+          {
+            "fieldPath": "flat",
+            "columnName": "flat",
+            "affinity": "BLOB",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -90,7 +96,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '73a0832830955ce04358c65f8c61d30d')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '85295d5843fe1f34c458c9031a1a8879')"
     ]
   }
 }

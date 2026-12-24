@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.swipeclean.core.bin.daysLeft
 import app.swipeclean.core.bin.isExpired
 import app.swipeclean.core.data.BinEntry
+import app.swipeclean.core.data.Features
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.MediaItem
@@ -28,21 +29,24 @@ import app.swipeclean.feature.bin.BinPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
 data class Library(
@@ -60,7 +64,11 @@ private data class OpenBucket(val bucketId: Long?)
 
 data class AlbumPhotos(val bucketId: Long?, val photos: List<MediaItem>)
 
-data class SimilarGroups(val bucketId: Long?, val groups: List<SimilarGroup>)
+/** [complete] is false while some photos in scope have not been looked at. */
+data class SimilarGroups(val bucketId: Long?, val groups: List<SimilarGroup>, val complete: Boolean)
+
+private const val CHANGE_PAUSE_MILLIS = 300L
+private const val REGROUP_PAUSE_MILLIS = 2_000L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -77,9 +85,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         app.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** What Android reports. Null until it has been read; a failed read keeps the last one. */
+    /** What Android reports. A failed read keeps the last result. */
     private val device = access.flatMapLatest { granted ->
         if (granted == PhotoAccess.None) flowOf(Snapshot(emptyList(), emptyList()))
-        else app.media.changes().mapNotNull { readDevice() }
+        else app.media.changes()
+            .conflate()
+            // The first change is read at once; a burst of them is read once or twice.
+            .transform {
+                readDevice()?.let { emit(it) }
+                delay(CHANGE_PAUSE_MILLIS)
+            }
     }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     private val entries = app.bin.entries
@@ -129,26 +144,53 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     /** The album being looked at. */
     private val openBucket = MutableStateFlow<OpenBucket?>(null)
 
-    /** Its photos in the chosen order, so the grid and the viewer always agree. */
-    val openAlbum: StateFlow<AlbumPhotos?> =
-        combine(openBucket.filterNotNull(), library, settings.filterNotNull(), features) { open, library, settings, features ->
-            val photos = library.album(open.bucketId)
-            val ordered = when (settings.sort) {
-                SortOrder.Similar -> photos.bySimilarity(features)
-                SortOrder.Blurriest -> photos.byBlur(features)
-                else -> photos.sorted(settings.sort)
+    /** Features as of the last finished run, so an order does not shift under the user's finger. */
+    private val settledFeatures = combine(features, indexing) { found, progress -> found to (progress == null) }
+        .scan(emptyMap<Long, Features>()) { last, (found, settled) -> if (settled) found else last }
+        .distinctUntilChanged()
+
+    /**
+     * The open album in the chosen order, binned photos included. Binning therefore never
+     * changes the order, and undo puts a photo back where it was.
+     */
+    private val ordered = combine(
+        openBucket.filterNotNull(),
+        settings.filterNotNull().map { it.sort }.distinctUntilChanged(),
+    ) { open, sort -> open to sort }
+        .flatMapLatest { (open, sort) ->
+            val photos = device.map { snapshot -> snapshot.images.filter { open.bucketId == null || it.bucketId == open.bucketId } }
+                .distinctUntilChanged()
+            val order = if (sort.needsFeatures) {
+                combine(photos, settledFeatures) { list, found ->
+                    if (sort == SortOrder.Similar) list.bySimilarity(found) else list.byBlur(found)
+                }
+            } else {
+                photos.map { it.sorted(sort) }
             }
-            AlbumPhotos(open.bucketId, ordered)
+            order.map { AlbumPhotos(open.bucketId, it) }
+        }
+
+    /** What the grid and the viewer show, so the two always agree. */
+    val openAlbum: StateFlow<AlbumPhotos?> =
+        combine(ordered, entries) { album, entries ->
+            val binned = entries.mapTo(HashSet()) { it.mediaId }
+            album.copy(photos = album.photos.filter { it.id !in binned })
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Look-alikes in the open album, or in the whole library. */
     val similar: StateFlow<SimilarGroups?> =
-        combine(openBucket.filterNotNull(), library, features) { open, library, features ->
-            SimilarGroups(open.bucketId, groupSimilar(library.album(open.bucketId), features))
+        combine(openBucket.filterNotNull(), library, features) { open, library, found ->
+            Triple(open.bucketId, library.album(open.bucketId), found)
         }
             .conflate()
+            .transform { (bucketId, photos, found) ->
+                val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt }
+                emit(SimilarGroups(bucketId, groupSimilar(photos, found), complete))
+                // While photos are still being looked at, regroup now and then rather than constantly.
+                if (indexing.value != null) delay(REGROUP_PAUSE_MILLIS)
+            }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -164,7 +206,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         // Photos restored or deleted elsewhere must leave the bin.
-        viewModelScope.launch { device.collect { reconcileWith(it) } }
+        viewModelScope.launch { device.collect { reconcileNow() } }
     }
 
     fun bin(photo: MediaItem) = binAll(listOf(photo))
@@ -206,9 +248,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { requestDelete(ids) }
     }
 
-    /** Called after a request closes. */
+    /** Called after a request closes and whenever the library changes. */
     fun reconcile() {
-        viewModelScope.launch { readDevice()?.let { reconcileWith(it) } }
+        viewModelScope.launch { reconcileNow() }
     }
 
     fun wouldExpire(days: Int): Int {
@@ -239,7 +281,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (access.value != PhotoAccess.All || !silent.value) return
         viewModelScope.launch {
             val days = settings.filterNotNull().first().retentionDays
-            reconcileWith(readDevice() ?: return@launch)
+            if (!reconcileNow()) return@launch
             val expired = app.bin.expired(days) - purgeRequested
             purgeRequested += expired
             requestDelete(expired)
@@ -253,8 +295,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Only with access to all photos, or the ones not shared with the app would look deleted. */
-    private suspend fun reconcileWith(snapshot: Snapshot) {
-        if (access.value == PhotoAccess.All) app.bin.reconcile(snapshot)
+    private suspend fun reconcileNow(): Boolean {
+        if (access.value != PhotoAccess.All) return false
+        return try {
+            app.bin.reconcile()
+            true
+        } catch (_: MediaUnavailableException) {
+            false
+        }
     }
 
     private suspend fun requestDelete(ids: Set<Long>) {
