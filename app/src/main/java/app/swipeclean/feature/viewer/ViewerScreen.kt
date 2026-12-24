@@ -4,15 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import com.composeunstyled.UnstyledButton
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -36,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,6 +45,7 @@ import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.thumbnailKey
+import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TextAction
@@ -60,7 +55,6 @@ import coil3.request.ImageRequest
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Heart
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Trash2
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledIcon
 import kotlinx.coroutines.launch
@@ -75,8 +69,6 @@ private const val FLICK_DISTANCE = 0.1f
 private const val CLOSE_DISTANCE = 0.2f
 private const val SWIPE_VELOCITY = 1800f
 private const val MAX_TINT = 0.65f
-private const val BIN_WIDTH = 0.6f
-private val BIN_HEIGHT = 60.dp
 
 @Composable
 fun ViewerScreen(
@@ -155,28 +147,6 @@ fun ViewerScreen(
                 TextAction("Undo", { focus = onUndo() ?: -1L }, Modifier.align(Alignment.TopEnd).padding(end = 4.dp), filled = false)
             }
         }
-    }
-}
-
-/** The top half of an oval, wider than it is tall. */
-private val halfOval = GenericShape { size, _ ->
-    arcTo(Rect(0f, 0f, size.width, size.height * 2), 180f, 180f, forceMoveTo = false)
-    close()
-}
-
-/** Rises from the bottom edge. */
-@Composable
-private fun BinButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    UnstyledButton(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth(BIN_WIDTH)
-            .height(BIN_HEIGHT)
-            .clip(halfOval)
-            .background(Theme.colors.bin),
-        indication = LocalIndication.current,
-    ) {
-        UnstyledIcon(Lucide.Trash2, contentDescription = "Bin", modifier = Modifier.size(20.dp), tint = Theme.colors.onAccent)
     }
 }
 

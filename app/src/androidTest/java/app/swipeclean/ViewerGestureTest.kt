@@ -85,7 +85,7 @@ class ViewerGestureTest {
             }
         }
         compose.waitForIdle()
-        Thread.sleep(1000) // the full image loads off the test clock
+        Thread.sleep(3000) // the full image loads off the test clock, and zoom gestures wait for it
     }
 
     private val viewer get() = compose.onNodeWithTag("viewer")

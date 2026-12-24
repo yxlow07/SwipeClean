@@ -46,7 +46,8 @@ private val tileShape = RoundedCornerShape(2.dp)
 @Composable
 fun PhotoTile(
     photo: MediaItem,
-    onClick: () -> Unit,
+    /** Null when the list around the tile handles touch itself. */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     overlay: @Composable () -> Unit = {},
@@ -57,7 +58,7 @@ fun PhotoTile(
             .clip(tileShape)
             .background(colors.surface)
             .semantics { this.selected = selected }
-            .clickable(onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         AsyncImage(
             model = photo.thumbnail,

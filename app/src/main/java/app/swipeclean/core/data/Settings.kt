@@ -30,6 +30,7 @@ data class Settings(
     val accent: Accent = Accent.Cobalt,
     val retentionDays: Int = 14,
     val sort: SortOrder = SortOrder.Newest,
+    val gridColumns: Int = 3,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -38,6 +39,7 @@ private val themeKey = stringPreferencesKey("theme")
 private val accentKey = stringPreferencesKey("accent")
 private val retentionKey = intPreferencesKey("retention_days")
 private val sortKey = stringPreferencesKey("sort")
+private val columnsKey = intPreferencesKey("grid_columns")
 private val likesKey = stringSetPreferencesKey("likes")
 
 class SettingsStore(private val context: Context) {
@@ -65,6 +67,7 @@ class SettingsStore(private val context: Context) {
             preferences[accentKey] = new.accent.name
             preferences[retentionKey] = new.retentionDays
             preferences[sortKey] = new.sort.name
+            preferences[columnsKey] = new.gridColumns
         }
     }
 
@@ -75,6 +78,7 @@ class SettingsStore(private val context: Context) {
             accent = preferences[accentKey].toEnum(defaults.accent),
             retentionDays = preferences[retentionKey]?.takeIf { it in allowed } ?: defaults.retentionDays,
             sort = preferences[sortKey].toEnum(defaults.sort),
+            gridColumns = preferences[columnsKey] ?: defaults.gridColumns,
         )
     }
 

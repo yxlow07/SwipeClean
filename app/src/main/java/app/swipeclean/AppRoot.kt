@@ -8,6 +8,10 @@ import android.provider.Settings as Settings_
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,6 +125,9 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     NavDisplay(
         backStack = backStack,
         onBack = ::back,
+        transitionSpec = { quickFade() },
+        popTransitionSpec = { quickFade() },
+        predictivePopTransitionSpec = { quickFade() },
         entryProvider = entryProvider {
             entry<AlbumsKey> {
                 Column(Modifier.fillMaxSize()) {
@@ -170,11 +177,20 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
                     }
                     val sorting = progress?.takeIf { settings.sort.needsFeatures }
-                    BusyOverlay(sorting != null, "Looking at photos, ${sorting?.done} of ${sorting?.total}") {
+                    BusyOverlay(
+                        busy = sorting != null,
+                        label = "Looking at photos, ${sorting?.done} of ${sorting?.total}",
+                        progress = sorting?.let { it.done.toFloat() / it.total },
+                    ) {
                         GridScreen(
                             title = album.firstOrNull()?.bucketName ?: "Album",
                             photos = album,
                             sort = settings.sort,
+                            columns = settings.gridColumns,
+                            canUndo = model.canUndo,
+                            onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
+                            onBin = model::binAll,
+                            onUndo = { model.undo() },
                             scrollTo = model.lastViewedId,
                             onSort = { order -> model.update { it.copy(sort = order) } },
                             onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
@@ -214,6 +230,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                 BusyOverlay(
                     busy = current?.complete != true || progress != null,
                     label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" } ?: "Finding look-alikes",
+                    progress = progress?.let { it.done.toFloat() / it.total },
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         SimilarScreen(
@@ -235,6 +252,10 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
         },
     )
 }
+
+private fun quickFade() = fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS))
+
+private const val FADE_MILLIS = 150
 
 private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey
 
