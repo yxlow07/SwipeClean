@@ -201,9 +201,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
      * photos are being compared, so a tap always lands on what was seen.
      */
     val similar: StateFlow<SimilarGroups?> =
-        combine(openBucket.filterNotNull(), library, settledFeatures) { open, library, found ->
+        combine(
+            openBucket.filterNotNull(),
+            library,
+            settledFeatures,
+            // Heard from again when a run ends, even one that saved nothing.
+            indexing.map { it == null }.distinctUntilChanged(),
+        ) { open, library, found, _ ->
             val photos = library.album(open.bucketId)
-            val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt }
+            val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt || it.id in app.indexer.failed }
             SimilarGroups(open.bucketId, groupSimilar(photos, found), complete)
         }
             .conflate()

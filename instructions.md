@@ -43,3 +43,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Swipe up moves the photo straight up, and bins it once half of it is gone.
 - The bin control is a flat half oval, 60% of the width and not tall, with a 20dp trash icon only:
   no words or numbers.
+- While similar photos or a similarity or blur sort are loading, blur the screen, block touch and
+  show a loading spinner.
