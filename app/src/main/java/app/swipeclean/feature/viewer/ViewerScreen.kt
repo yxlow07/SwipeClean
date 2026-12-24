@@ -1,10 +1,8 @@
 package app.swipeclean.feature.viewer
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import com.composeunstyled.UnstyledButton
 import androidx.compose.ui.draw.clip
@@ -12,9 +10,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,29 +20,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.formatSize
@@ -72,13 +74,14 @@ private const val BIN_DISTANCE = 0.5f
 private const val FLICK_DISTANCE = 0.1f
 private const val CLOSE_DISTANCE = 0.2f
 private const val SWIPE_VELOCITY = 1800f
+private const val MAX_TINT = 0.65f
+private const val BIN_WIDTH = 0.6f
+private val BIN_HEIGHT = 60.dp
 
 @Composable
 fun ViewerScreen(
     photos: List<MediaItem>,
     startId: Long,
-    stagedCount: Int,
-    stagedBytes: Long,
     canUndo: Boolean,
     onBin: (MediaItem) -> Unit,
     onUndo: () -> Long?,
@@ -92,7 +95,6 @@ fun ViewerScreen(
     val pager = rememberPagerState(
         initialPage = photos.indexOfFirst { it.id == startId }.coerceAtLeast(0),
     ) { current.size }
-    var chrome by rememberSaveable { mutableStateOf(true) }
     // Set after undo, so the restored photo is shown once it is back in the list.
     var focus by remember { mutableLongStateOf(-1L) }
 
@@ -106,92 +108,75 @@ fun ViewerScreen(
     val shown = photos.getOrNull(pager.currentPage)
     LaunchedEffect(shown?.id) { shown?.let { onViewed(it.id) } }
 
-    Box(modifier.fillMaxSize()) {
-        if (photos.isEmpty()) {
-            Message("Nothing left here", "Every photo in this album is in the bin.", action = "Back", onAction = onClose)
-        } else {
-            HorizontalPager(
-                state = pager,
-                key = { current[it].id },
-                // Keeps the neighbours decoded, so the next photo is ready when you get there.
-                beyondViewportPageCount = 1,
-                modifier = Modifier.fillMaxSize().testTag("viewer"),
-            ) { page ->
-                val photo = current.getOrNull(page) ?: return@HorizontalPager
-                SwipeablePhoto(
-                    photo = photo,
-                    onBin = { onBin(photo) },
-                    liked = photo.id in liked || photo.bucketName == LIKED_ALBUM,
-                    onLike = { onLike(photo) },
-                    onDown = onClose,
-                    onTap = { chrome = !chrome },
-                )
-            }
-        }
-
-        AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
-            // Keeps the text readable when a zoomed photo runs underneath.
-            Box(Modifier.fillMaxWidth().background(Theme.colors.background.copy(alpha = 0.8f)).heightIn(min = 72.dp)) {
-                IconAction(Lucide.ArrowLeft, "Back", onClose, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
-                BinDome(stagedCount, stagedBytes, Modifier.align(Alignment.TopCenter))
-                if (shown != null) {
-                    Column(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), horizontalAlignment = Alignment.End) {
+    Column(modifier.fillMaxSize()) {
+        val photo = shown
+        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).zIndex(1f).background(Theme.colors.background)) {
+            IconAction(Lucide.ArrowLeft, "Back", onClose, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
+            if (photo != null) {
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (photo.id in liked || photo.bucketName == LIKED_ALBUM) {
+                        UnstyledIcon(Lucide.Heart, contentDescription = "Liked", tint = Theme.colors.bin, modifier = Modifier.padding(end = 12.dp))
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
                         Text("${pager.currentPage.coerceAtMost(photos.lastIndex) + 1} of ${photos.size}", style = Type.counter)
-                        Text(formatSize(shown.sizeBytes), style = Type.counter, color = Theme.colors.muted)
+                        Text(formatSize(photo.sizeBytes), style = Type.counter, color = Theme.colors.muted)
                     }
                 }
             }
         }
-        AnimatedVisibility(chrome && photos.isNotEmpty(), Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxWidth()) {
-                shown?.let { photo ->
-                    val isLiked = photo.id in liked || photo.bucketName == LIKED_ALBUM
-                    TextAction(
-                        if (isLiked) "Liked" else "Like",
-                        { onLike(photo) },
-                        Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
-                        filled = isLiked,
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+            if (photos.isEmpty()) {
+                Message("Nothing left here", "Every photo in this album is in the bin.", action = "Back", onAction = onClose)
+            } else {
+                HorizontalPager(
+                    state = pager,
+                    key = { current[it].id },
+                    // Keeps the neighbours decoded, so the next photo is ready when you get there.
+                    beyondViewportPageCount = 1,
+                    pageSpacing = 12.dp,
+                    modifier = Modifier.fillMaxSize().testTag("viewer"),
+                ) { page ->
+                    val item = current.getOrNull(page) ?: return@HorizontalPager
+                    SwipeablePhoto(
+                        photo = item,
+                        onBin = { onBin(item) },
+                        liked = item.id in liked || item.bucketName == LIKED_ALBUM,
+                        onLike = { onLike(item) },
+                        onDown = onClose,
                     )
                 }
+            }
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+            if (photos.isNotEmpty()) {
                 BinButton({ shown?.let(onBin) }, Modifier.align(Alignment.BottomCenter))
-                if (canUndo) {
-                    TextAction("Undo", { focus = onUndo() ?: -1L }, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), filled = false)
-                }
+            }
+            if (canUndo) {
+                TextAction("Undo", { focus = onUndo() ?: -1L }, Modifier.align(Alignment.TopEnd).padding(end = 4.dp), filled = false)
             }
         }
     }
 }
 
-/** A half circle rising from the bottom edge. */
+/** The top half of an oval, wider than it is tall. */
+private val halfOval = GenericShape { size, _ ->
+    arcTo(Rect(0f, 0f, size.width, size.height * 2), 180f, 180f, forceMoveTo = false)
+    close()
+}
+
+/** Rises from the bottom edge. */
 @Composable
 private fun BinButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     UnstyledButton(
         onClick = onClick,
         modifier = modifier
-            .size(width = 132.dp, height = 68.dp)
-            .clip(RoundedCornerShape(topStart = 66.dp, topEnd = 66.dp))
+            .fillMaxWidth(BIN_WIDTH)
+            .height(BIN_HEIGHT)
+            .clip(halfOval)
             .background(Theme.colors.bin),
         indication = LocalIndication.current,
     ) {
-        UnstyledIcon(Lucide.Trash2, contentDescription = "Bin", modifier = Modifier.size(28.dp), tint = Theme.colors.onAccent)
-    }
-}
-
-/**
- * Where swiped photos go: a half circle hanging from the top, with how many are waiting and
- * the space they will free.
- */
-@Composable
-private fun BinDome(count: Int, bytes: Long, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .size(width = 132.dp, height = 68.dp)
-            .background(Theme.colors.bin, RoundedCornerShape(bottomStart = 66.dp, bottomEnd = 66.dp)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        UnstyledIcon(Lucide.Trash2, contentDescription = "In the bin", tint = Theme.colors.onAccent)
-        if (count > 0) Text("$count, ${formatSize(bytes)}", style = Type.counter, color = Theme.colors.onAccent)
+        UnstyledIcon(Lucide.Trash2, contentDescription = "Bin", modifier = Modifier.size(12.dp), tint = Theme.colors.onAccent)
     }
 }
 
@@ -202,7 +187,6 @@ private fun SwipeablePhoto(
     onBin: () -> Unit,
     onLike: () -> Unit,
     onDown: () -> Unit,
-    onTap: () -> Unit,
 ) {
     // A heart that appears briefly after a double tap.
     val heart = remember { Animatable(0f) }
@@ -210,13 +194,11 @@ private fun SwipeablePhoto(
     val like by rememberUpdatedState(onLike)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val tint = Theme.colors.bin
     val zoomable = rememberZoomableState()
     val image = rememberZoomableImageState(zoomable)
     val zoomed = (zoomable.zoomFraction ?: 0f) > 0.01f
-    // Drags that begin here belong to Android's home gesture.
-    val homeZone = with(LocalDensity.current) { 40.dp.toPx() }
-    var fromHomeZone by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         Modifier
@@ -238,7 +220,6 @@ private fun SwipeablePhoto(
             },
             contentDescription = "Photo",
             state = image,
-            onClick = { onTap() },
             // Double tap likes. Zoomed in, it zooms back out; pinching still zooms.
             onDoubleClick = remember {
                 DoubleClickToZoomListener { state, _ ->
@@ -260,27 +241,32 @@ private fun SwipeablePhoto(
                     orientation = Orientation.Vertical,
                     enabled = !zoomed,
                     state = rememberDraggableState { delta ->
-                        if (!fromHomeZone) scope.launch { offset.snapTo(offset.value + delta) }
+                        offset += delta
                     },
-                    onDragStarted = { start -> fromHomeZone = start.y > height - homeZone },
                     onDragStopped = { velocity ->
-                        val up = offset.value < -height * BIN_DISTANCE ||
-                            (velocity < -SWIPE_VELOCITY && offset.value < -height * FLICK_DISTANCE)
-                        val down = offset.value > height * CLOSE_DISTANCE || (velocity > SWIPE_VELOCITY && offset.value > 0)
+                        val up = offset < -height * BIN_DISTANCE ||
+                            (velocity < -SWIPE_VELOCITY && offset < -height * FLICK_DISTANCE)
+                        val down = offset > height * CLOSE_DISTANCE || (velocity > SWIPE_VELOCITY && offset > 0)
                         when {
                             up -> {
-                                offset.animateTo(-height, tween(180))
+                                animate(offset, -height, animationSpec = tween(180)) { value, _ -> offset = value }
                                 onBin()
                             }
                             down -> onDown()
-                            else -> offset.animateTo(0f)
+                            else -> animate(offset, 0f) { value, _ -> offset = value }
                         }
                     },
                 )
+                // Straight up and down, in its own layer so the tint covers the photo only.
                 .graphicsLayer {
-                    // Straight up and down. It fades once letting go would bin it.
-                    translationY = offset.value
-                    alpha = if (offset.value < -height * BIN_DISTANCE) 0.4f else 1f
+                    translationY = offset
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                // Reddens as it goes up, fully once letting go would bin it.
+                .drawWithContent {
+                    drawContent()
+                    val progress = (-offset / (height * BIN_DISTANCE)).coerceIn(0f, 1f)
+                    if (progress > 0f) drawRect(tint, alpha = progress * MAX_TINT, blendMode = BlendMode.SrcAtop)
                 },
         )
         UnstyledIcon(

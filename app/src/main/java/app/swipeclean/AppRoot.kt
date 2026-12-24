@@ -184,14 +184,11 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             }
             entry<ViewerKey> { key ->
                 val album = openAlbum(model, key.bucketId)
-                val staged by model.staged.collectAsStateWithLifecycle()
                 val liked by model.liked.collectAsStateWithLifecycle()
                 if (album != null) {
                     ViewerScreen(
                         photos = album,
                         startId = key.photoId,
-                        stagedCount = staged.size,
-                        stagedBytes = staged.sumOf { it.sizeBytes },
                         canUndo = model.canUndo,
                         onBin = model::bin,
                         liked = liked,
