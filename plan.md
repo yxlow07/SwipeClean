@@ -305,8 +305,8 @@ gestures.
 A People tab: faces found and grouped on the phone, named and corrected by you. Albums to
 scan are chosen by you; the scan runs in the background; only new photos are scanned.
 
-Milestones: 1 model test (done), 2 scan and store, 3 grouping and People grid,
-4 person page and editing, 5 phone run.
+Milestones: 1 model test, 2 scan and store, 3 grouping and People grid, 4 person page and
+editing (all done and checked on the emulator), 5 phone run (waiting on your scan).
 
 ### Model test (2026-12-24)
 
@@ -325,3 +325,11 @@ expect your own photos to do somewhat worse; it gets checked on the phone.
 
 The device gives the same numbers as the desktop (four photos, similarity 1.000), about
 60 ms a face on the emulator. The arm64 APK grew from 31 MB to 78 MB. No network permission.
+
+### How it fits together
+
+- `core/faces/`: `FaceModels` (OpenCV), `FaceScanner` and `FaceScanWorker` (background job),
+  `Clustering` (grouping, plain Kotlin), `FaceStore` (storage and your corrections).
+- `feature/people/`: the screens and their view model.
+- Anything you name, move, merge or hide is fixed; regrouping leaves it alone.
+- Speed on the phone is not measured yet.

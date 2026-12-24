@@ -57,3 +57,8 @@ Format: what happened, why, how to avoid it.
 
 - Shipped video playback without a scrubbable timeline. **Avoid:** when adding a media type,
   include the controls any player has, not only playback.
+
+- Trusted an upgrade test that had not upgraded: the branch switch failed, and the bin was
+  empty anyway. **Avoid:** check the state before and after, not only that nothing crashed.
+- Face covers could show blank because the row was saved before its picture file. **Avoid:**
+  write the file first, then the row that points to it.

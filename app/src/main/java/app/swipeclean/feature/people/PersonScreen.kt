@@ -1,0 +1,225 @@
+package app.swipeclean.feature.people
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.swipeclean.core.faces.FaceRef
+import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.photoCount
+import app.swipeclean.feature.grid.SelectableGrid
+import app.swipeclean.ui.component.BinButton
+import app.swipeclean.ui.component.Choice
+import app.swipeclean.ui.component.ContextMenu
+import app.swipeclean.ui.component.MenuAction
+import app.swipeclean.ui.component.PhotoTile
+import app.swipeclean.ui.component.TextAction
+import app.swipeclean.ui.component.TopBar
+import app.swipeclean.ui.component.share
+import app.swipeclean.ui.theme.Theme
+import coil3.compose.AsyncImage
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.CircleUser
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Maximize2
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.UserMinus
+import com.composables.icons.lucide.Users
+import java.io.File
+
+/** A tile shows a whole photo, or one face from it. */
+private class Entry(val key: Long, val photo: MediaItem, val face: FaceRef?)
+
+@Composable
+fun PersonScreen(
+    person: PersonInfo,
+    /** Everyone else, for moving faces and merging. */
+    others: List<PersonInfo>,
+    crop: (FaceRef) -> File,
+    canUndo: Boolean,
+    columns: Int,
+    onColumns: (Int) -> Unit,
+    onOpen: (MediaItem) -> Unit,
+    onRename: (String) -> Unit,
+    onMerge: (from: Long, into: Long) -> Unit,
+    /** Null means a new person. */
+    onMove: (faces: List<Long>, to: Long?) -> Unit,
+    onRemove: (faces: List<Long>) -> Unit,
+    onCover: (face: Long) -> Unit,
+    onBin: (List<MediaItem>) -> Unit,
+    onUndo: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var faceMode by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<Long>()) }
+    var menu by remember { mutableStateOf<Pair<IntOffset, Boolean>?>(null) }
+    var renaming by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<List<Long>?>(null) }
+    val context = LocalContext.current
+
+    val entries = remember(person, faceMode) {
+        if (faceMode) {
+            val photos = person.photos.associateBy { it.id }
+            person.faces.map { Entry(it.id, photos.getValue(it.mediaId), it) }
+                .sortedByDescending { it.photo.takenAt }
+        } else {
+            person.photos.map { Entry(it.id, it, null) }
+        }
+    }
+    // Something selected may have just been moved away.
+    val chosen = entries.filter { it.key in selected }
+    val selecting = chosen.isNotEmpty()
+    BackHandler(selecting) { selected = emptySet() }
+
+    fun facesOf(list: List<Entry>): List<Long> {
+        val photos = list.mapTo(HashSet()) { it.photo.id }
+        return if (faceMode) list.map { it.key } else person.faces.filter { it.mediaId in photos }.map { it.id }
+    }
+    fun act(run: (List<Entry>) -> Unit) = {
+        run(chosen)
+        selected = emptySet()
+    }
+    val bin = act { list -> onBin(list.map { it.photo }.distinctBy { it.id }) }
+
+    Column(modifier.fillMaxSize()) {
+        if (selecting) {
+            TopBar("${chosen.size} selected", onBack = { selected = emptySet() })
+        } else {
+            TopBar(person.label, subtitle = photoCount(person.photos.size), onBack = onBack) {
+                if (canUndo) TextAction("Undo", onUndo, filled = false)
+                TextAction("Rename", { renaming = true }, filled = false)
+                TextAction("Merge", { merging = true }, filled = false)
+            }
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Choice("Photos", !faceMode) {
+                faceMode = false
+                selected = emptySet()
+            }
+            Choice("Faces", faceMode) {
+                faceMode = true
+                selected = emptySet()
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            SelectableGrid(
+                items = entries,
+                key = { it.key },
+                state = rememberLazyGridState(),
+                columns = columns,
+                onColumns = onColumns,
+                selected = selected,
+                onSelected = { selected = it },
+                onOpen = { onOpen(it.photo) },
+                onHold = { at, fresh -> menu = at to fresh },
+            ) { entry, isSelected, tileModifier ->
+                if (entry.face == null) {
+                    PhotoTile(entry.photo, onClick = null, selected = isSelected, modifier = tileModifier)
+                } else {
+                    FaceTile(crop(entry.face), isSelected, tileModifier)
+                }
+            }
+            menu?.let { (at, fresh) ->
+                fun close() {
+                    menu = null
+                    if (fresh) selected = emptySet()
+                }
+                ContextMenu(
+                    buildList {
+                        val one = chosen.singleOrNull()
+                        if (one != null) add(MenuAction("Open", Lucide.Maximize2) { onOpen(one.photo) })
+                        if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.key } })
+                        add(MenuAction("Move to…", Lucide.Users) { moving = facesOf(chosen) })
+                        add(MenuAction("Not this person", Lucide.UserMinus, onClick = act { onRemove(facesOf(it)) }))
+                        if (one != null) {
+                            add(MenuAction("Use as cover", Lucide.CircleUser, onClick = act { onCover(facesOf(it).first()) }))
+                        }
+                        add(MenuAction("Share", Lucide.Share2, onClick = act { list ->
+                            context.share(list.map { it.photo }.distinctBy { it.id })
+                        }))
+                        add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = bin))
+                    },
+                    onDismiss = ::close,
+                    at = at,
+                )
+            }
+        }
+        if (selecting) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                TextAction("Move to…", { moving = facesOf(chosen) }, filled = false)
+                TextAction("Not them", act { onRemove(facesOf(it)) }, filled = false)
+            }
+            // The bin takes the whole photo, not only this face.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) { BinButton(bin) }
+        }
+    }
+
+    if (renaming) {
+        NameDialog(
+            current = person.person.name.orEmpty(),
+            others = others,
+            onDismiss = { renaming = false },
+            onName = onRename,
+            onMerge = { onMerge(person.id, it.id) },
+        )
+    }
+    if (merging) {
+        PersonPicker(
+            "Merge ${person.label} with",
+            others.filter { it.listed },
+            crop,
+            onDismiss = { merging = false },
+            onPick = { onMerge(person.id, it.id) },
+        )
+    }
+    moving?.let { faces ->
+        PersonPicker(
+            "Move to",
+            others.filter { it.listed },
+            crop,
+            onDismiss = {
+                moving = null
+                selected = emptySet()
+            },
+            onPick = { onMove(faces, it.id) },
+            onNew = { onMove(faces, null) },
+        )
+    }
+}
+
+@Composable
+private fun FaceTile(crop: File, selected: Boolean, modifier: Modifier) {
+    Box(
+        modifier
+            .background(Theme.colors.surface)
+            .semantics { this.selected = selected },
+    ) {
+        AsyncImage(crop, "Face", Modifier.fillMaxSize().padding(if (selected) 6.dp else 0.dp), contentScale = ContentScale.Crop)
+    }
+}
