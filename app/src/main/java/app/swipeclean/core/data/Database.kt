@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 data class BinEntry(
     @PrimaryKey val mediaId: Long,
     val sizeBytes: Long,
+    /** With [sizeBytes], proves a media ID still means the same photo before it is deleted. */
+    val takenAt: Long,
     val stagedAt: Long,
     val trashedAt: Long? = null,
 )

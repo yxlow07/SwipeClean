@@ -20,22 +20,10 @@ Format: what happened, why, how to avoid it.
 - **Avoid:** use `set -o pipefail` or check the exit code, and commit in a separate step
   after seeing the result.
 
-## 2026-12-24: Command-line builds fought with Android Studio over `build/`
-- **What happened:** Gradle failed with `AccessDeniedException` while Android Studio had
-  the project open.
-- **Why:** both were writing to the same output folder.
-- **Avoid:** send command-line builds to `.cli-build/` with an init script. KSP needs that
-  folder on the same drive as the project.
-
-## 2026-12-24: Test results taken while an old dialog was still open
-- **What happened:** the system confirmation dialog ignores Back, so later test steps ran
-  behind it and their results were meaningless.
-- **Why:** the script assumed the dialog had closed.
-- **Avoid:** check the foreground activity and the file's real state after every step.
-  After force-stopping the media provider, wait a few seconds before writing files.
-
-## 2026-12-24: The separate output folder did not fully stop the file locks
-- **What happened:** `Unable to delete directory` errors came back inside `.cli-build/`.
-- **Why:** not confirmed. A file watcher (Android Studio is open) or an old Gradle daemon
-  is the likely holder.
-- **Avoid:** run `./gradlew --stop`, delete the output folder and rebuild.
+## 2026-12-24: Guessed the cause of locked build folders, twice
+- **What happened:** `AccessDeniedException` and `Unable to delete directory` errors. I
+  blamed Android Studio and moved the output folder, and the errors came back.
+- **Why:** I changed things without confirming the cause. A long-lived Gradle daemon on
+  Windows holding files is the likeliest culprit.
+- **Avoid:** run command-line builds with `--no-daemon`, and confirm a cause before
+  writing it down as fact.

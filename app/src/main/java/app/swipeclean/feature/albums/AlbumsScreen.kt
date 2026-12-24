@@ -1,0 +1,56 @@
+package app.swipeclean.feature.albums
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import app.swipeclean.core.media.Album
+import app.swipeclean.core.media.formatSize
+import app.swipeclean.core.media.photoCount
+import app.swipeclean.core.media.thumbnail
+import app.swipeclean.ui.component.controlShape
+import app.swipeclean.ui.theme.Theme
+import app.swipeclean.ui.theme.Type
+import coil3.compose.AsyncImage
+import com.composeunstyled.Text
+
+@Composable
+fun AlbumGrid(albums: List<Album>, onOpen: (Album) -> Unit, modifier: Modifier = Modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        items(albums, key = { it.id }) { album ->
+            Column(Modifier.clip(controlShape).clickable { onOpen(album) }) {
+                AsyncImage(
+                    model = album.cover.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(controlShape),
+                )
+                Text(album.name, style = Type.body, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    "${photoCount(album.count)}, ${formatSize(album.sizeBytes)}",
+                    style = Type.label,
+                    color = Theme.colors.muted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
