@@ -48,7 +48,7 @@ fun Modifier.pinchColumns(onStep: (Int) -> Unit) = pointerInput(Unit) {
 
 /**
  * Tap a tile; or hold one, then drag. [onCancel] is for a touch the system takes away, which
- * must not count as letting go.
+ * must not count as letting go. Without [onDoubleTap] a tap is acted on at once.
  */
 fun Modifier.selectByDrag(
     onTap: (Offset) -> Unit,
@@ -56,7 +56,8 @@ fun Modifier.selectByDrag(
     onDrag: (Offset) -> Unit,
     onEnd: () -> Unit,
     onCancel: () -> Unit = onEnd,
-) = pointerInput(Unit) { detectTapGestures { onTap(it) } }
+    onDoubleTap: ((Offset) -> Unit)? = null,
+) = pointerInput(Unit) { detectTapGestures(onDoubleTap = onDoubleTap) { onTap(it) } }
     // Listed second so it hears first, and a long press never also counts as a tap.
     .pointerInput(Unit) {
         awaitEachGesture {

@@ -73,3 +73,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Text in images: Latin script is enough.
 - Every button must look like a button in every theme (use Theme.colors.control). Settings is a bottom tab.
 - The bottom tabs are icons without words. Indexing shows its speed in photos/s.
+- When you tag someone in a photo, the app looks for their face there, using their other faces.
+- Favourite people have a little star and are pinned first; double tapping the face also toggles it.

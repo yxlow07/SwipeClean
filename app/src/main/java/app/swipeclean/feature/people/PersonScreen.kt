@@ -58,6 +58,9 @@ fun PersonScreen(
     others: List<PersonInfo>,
     crop: (FaceRef) -> File,
     canUndo: Boolean,
+    finding: Boolean,
+    onFind: () -> Unit,
+    onFavourite: (Boolean) -> Unit,
     columns: Int,
     onColumns: (Int) -> Unit,
     onOpen: (MediaItem) -> Unit,
@@ -127,6 +130,7 @@ fun PersonScreen(
         } else {
             TopBar(person.label, subtitle = photoCount(person.photos.size), onBack = onBack) {
                 if (canUndo) TextAction("Undo", onUndo, filled = false)
+                FavouriteStar(person.person.favourite, { onFavourite(!person.person.favourite) })
                 TextAction("Rename", { renaming = true }, filled = false)
                 TextAction("Merge", { merging = true }, filled = false)
             }
@@ -139,6 +143,12 @@ fun PersonScreen(
             Choice("Faces", faceMode) {
                 faceMode = true
                 selected = emptySet()
+            }
+            // Photos they are only tagged in show whole until their face is found there.
+            if (finding) {
+                TextAction("Looking…", {}, filled = false)
+            } else if (tagOnly(entries).isNotEmpty()) {
+                TextAction("Find face", onFind, filled = false)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {

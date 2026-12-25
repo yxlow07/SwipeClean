@@ -6,12 +6,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.swipeclean.core.data.AppDatabase
 import app.swipeclean.core.faces.Face
 import app.swipeclean.core.faces.FaceStore
+import app.swipeclean.core.faces.FoundFace
 import app.swipeclean.core.faces.Person
 import app.swipeclean.core.faces.toBytes
+import app.swipeclean.core.media.MediaItem
+import app.swipeclean.feature.people.peopleOf
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,6 +43,24 @@ class FaceStoreTest {
                 embedding = vector.toBytes(), personId = person, crop = "none.jpg",
             ),
         )
+    }
+
+    /** A face the harder look turned up. */
+    private fun found(degrees: Double, score: Float = 0.6f, size: Float = 0.01f): FoundFace {
+        val radians = Math.toRadians(degrees)
+        val vector = FloatArray(64) { ((if (it % 2 == 0) cos(radians) else sin(radians)) / sqrt(32.0)).toFloat() }
+        return FoundFace(0.1f, 0.1f, 0.2f, 0.2f, score, size, vector)
+    }
+
+    private suspend fun claim(photo: Long, person: Long, vararg faces: FoundFace) =
+        store.claim(photo, person, faces.toList(), 0.25f) { _, _ -> }
+
+    /** Three faces near 0 degrees, named Ann. */
+    private suspend fun ann(): Long {
+        val ann = dao.insert(Person())
+        List(3) { face(it * 5.0, ann) }
+        store.rename(ann, "Ann")
+        return ann
     }
 
     private suspend fun who(face: Long) = dao.faces().first { it.id == face }.personId
@@ -153,5 +175,70 @@ class FaceStoreTest {
         face(92.0, second)
         regroup()
         assertEquals(listOf(1, 2), listOf(first, second).map { id -> dao.people().single { it.id == id }.number })
+    }
+
+    @Test
+    fun aTaggedFaceNobodyHasClaimedBecomesTheirs() = runBlocking {
+        val ann = ann()
+        val there = face(20.0, dao.insert(Person()))
+        store.tag(listOf(20L), ann)
+        claim(20L, ann)
+        assertEquals(ann, who(there))
+        assertEquals(true, dao.tags().single().looked)
+    }
+
+    @Test
+    fun someoneElsesNamedFaceIsNotTaken() = runBlocking {
+        val ann = ann()
+        val bob = dao.insert(Person())
+        val his = face(30.0, bob)
+        store.rename(bob, "Bob")
+        store.tag(listOf(30L), ann)
+        claim(30L, ann)
+        assertEquals(bob, who(his))
+    }
+
+    @Test
+    fun aMissedFaceIsAddedAndShownDespiteTheSizeSlider() = runBlocking {
+        val ann = ann()
+        store.tag(listOf(99L), ann)
+        claim(99L, ann, found(180.0), found(4.0))
+        val added = dao.facesOf(99L).single()
+        assertEquals(ann, added.personId)
+        val photo = MediaItem(99L, 1L, "a", 1L, 1L, 1L)
+        val shown = peopleOf(dao.people(), store.faces.first(), listOf(photo), 0.04f, dao.tags())
+        assertEquals(listOf(added.id), shown.single { it.id == ann }.faces.map { it.id })
+        // Too faint to judge other faces by.
+        assertEquals(3, store.vectors().size)
+    }
+
+    @Test
+    fun nothingIsClaimedForAStrangerAWithdrawnTagOrARejectedFace() = runBlocking {
+        val ann = ann()
+        store.tag(listOf(99L), ann)
+        claim(99L, ann, found(180.0))
+        assertEquals(0, dao.facesOf(99L).size)
+
+        // Untagged while the photo was being searched.
+        store.untag(listOf(99L), ann)
+        claim(99L, ann, found(4.0))
+        assertEquals(0, dao.facesOf(99L).size)
+
+        val wrong = face(40.0, ann)
+        store.remove(listOf(wrong), ann)
+        store.tag(listOf(40L), ann)
+        claim(40L, ann)
+        assertNotEquals(ann, who(wrong))
+    }
+
+    @Test
+    fun aFavouriteStaysOneThroughAMerge() = runBlocking {
+        val ann = ann()
+        val other = dao.insert(Person())
+        store.setFavourite(other, true)
+        // Kept with nothing left to show, and listed without a name or number.
+        assertEquals(true, dao.people().any { it.id == other && it.favourite })
+        store.merge(other, ann)
+        assertEquals(true, dao.people().single { it.id == ann }.favourite)
     }
 }

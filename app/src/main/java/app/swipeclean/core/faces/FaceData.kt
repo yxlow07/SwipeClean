@@ -1,5 +1,6 @@
 package app.swipeclean.core.faces
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.Index
@@ -20,6 +21,8 @@ data class Person(
     val name: String? = null,
     val hidden: Boolean = false,
     val coverFaceId: Long? = null,
+    /** Starred: pinned above everyone else. */
+    @ColumnInfo(defaultValue = "0") val favourite: Boolean = false,
 )
 
 @Entity(tableName = "face", indices = [Index("mediaId"), Index("personId")])
@@ -48,7 +51,12 @@ data class Rejection(val faceId: Long, val personId: Long)
 
 /** "This person is in that photo", said by you. It needs no face to have been found. */
 @Entity(tableName = "tag", primaryKeys = ["mediaId", "personId"], indices = [Index("personId")])
-data class Tag(val mediaId: Long, val personId: Long)
+data class Tag(
+    val mediaId: Long,
+    val personId: Long,
+    /** Whether their face has been searched for in this photo. */
+    @ColumnInfo(defaultValue = "0") val looked: Boolean = false,
+)
 
 /** A photo that has been looked at, with or without faces in it. */
 @Entity(tableName = "face_scan")
@@ -125,6 +133,18 @@ interface FaceDao {
     @Query("DELETE FROM face_scan WHERE mediaId IN (:mediaIds)")
     suspend fun deleteScans(mediaIds: List<Long>)
 
+    @Query("SELECT * FROM face WHERE personId = :personId")
+    suspend fun facesFor(personId: Long): List<Face>
+
+    @Query("UPDATE tag SET looked = 1 WHERE mediaId = :mediaId AND personId = :personId")
+    suspend fun markLooked(mediaId: Long, personId: Long)
+
+    @Query("UPDATE tag SET looked = 0 WHERE personId = :personId")
+    suspend fun lookAgain(personId: Long)
+
+    @Query("UPDATE tag SET looked = 0 WHERE mediaId = :mediaId")
+    suspend fun lookAgainAt(mediaId: Long)
+
     @Query("SELECT * FROM tag")
     fun observeTags(): Flow<List<Tag>>
 
@@ -167,7 +187,7 @@ interface FaceDao {
 
     /** Drops people nobody named or numbered once they have no faces left. */
     @Query(
-        "DELETE FROM person WHERE number IS NULL AND name IS NULL AND hidden = 0 " +
+        "DELETE FROM person WHERE number IS NULL AND name IS NULL AND hidden = 0 AND favourite = 0 " +
             "AND id NOT IN (SELECT personId FROM face) AND id NOT IN (SELECT personId FROM tag)",
     )
     suspend fun prunePeople()

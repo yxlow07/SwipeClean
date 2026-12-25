@@ -81,3 +81,6 @@ licensed for research use only (`licenses/mobileclip.txt`).
 Tap "Search photos" on Albums. Describe what is in a photo or the text written on it. Dates ("2025",
 "March", "last week") and album names turn into filters you can remove. Pick faces to show only
 photos with any of those people.
+
+Tag someone the scan missed and their face is searched for in that photo. Star a person, or double
+tap their face, to pin them to the top of People.
