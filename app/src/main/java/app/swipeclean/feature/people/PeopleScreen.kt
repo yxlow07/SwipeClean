@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +57,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.ScanState
@@ -127,7 +125,7 @@ fun AlbumPicker(
                     }
                     Box(
                         Modifier.size(24.dp).clip(CircleShape)
-                            .background(if (on) Theme.colors.accent else Theme.colors.surface),
+                            .background(if (on) Theme.colors.accent else Theme.colors.control),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (on) UnstyledIcon(Lucide.Check, null, Modifier.size(16.dp), tint = Theme.colors.onAccent)
@@ -287,13 +285,9 @@ fun PeopleScreen(
                 fun section(title: String, list: List<PersonInfo>, open: Boolean, toggle: () -> Unit) {
                     if (list.isEmpty()) return
                     item(key = title, span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "${if (open) "Hide" else "Show"} $title (${list.size})",
-                            style = Type.label,
-                            color = Theme.colors.accent,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = toggle).heightIn(min = 48.dp).padding(14.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            TextAction("${if (open) "Hide" else "Show"} $title (${list.size})", toggle, filled = false)
+                        }
                     }
                     if (open) items(list, key = { it.id }) { Tile(it) }
                 }
@@ -364,7 +358,7 @@ private fun ScanProgress(scan: ScanState) {
             style = Type.label,
             color = Theme.colors.muted,
         )
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Theme.colors.surface)) {
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Theme.colors.control)) {
             val done = if (total == null || total == 0) 0f else scan.done.toFloat() / total
             Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Theme.colors.accent))
         }

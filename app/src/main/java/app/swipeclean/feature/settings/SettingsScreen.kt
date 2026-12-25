@@ -41,7 +41,6 @@ import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.data.retentionChoices
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.TextAction
-import app.swipeclean.ui.component.TileAction
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
@@ -55,7 +54,6 @@ fun SettingsScreen(
     wouldExpire: (Int) -> Int,
     onChange: ((Settings) -> Settings) -> Unit,
     onResetPeople: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     search: @Composable () -> Unit = {},
 ) {
@@ -65,7 +63,7 @@ fun SettingsScreen(
     var pending by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier.fillMaxSize()) {
-        TopBar("Settings", onBack = onBack)
+        TopBar("Settings")
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
@@ -121,13 +119,14 @@ fun SettingsScreen(
                     else "On. Android asks before photos are moved or deleted. Allow media management to skip this.",
                     color = Theme.colors.muted,
                 )
-                TileAction(
+                TextAction(
                     "Change in Android settings",
                     {
                         context.startActivity(
                             Intent(SystemSettings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")),
                         )
                     },
+                    filled = false,
                 )
             }
         }
@@ -217,7 +216,7 @@ private fun ResetPeople(onReset: () -> Unit) {
             color = if (asking) Theme.colors.bin else Theme.colors.muted,
         )
         if (!done) {
-            TileAction(
+            TextAction(
                 if (asking) "Yes, erase them" else "Start over",
                 {
                     if (asking) {
@@ -228,7 +227,8 @@ private fun ResetPeople(onReset: () -> Unit) {
                         asking = true
                     }
                 },
-                color = if (asking) Theme.colors.bin else Theme.colors.text,
+                color = if (asking) Theme.colors.bin else Theme.colors.accent,
+                filled = false,
             )
         }
     }

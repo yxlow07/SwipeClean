@@ -77,3 +77,5 @@ Format: what happened, why, how to avoid it.
   threshold. **Avoid:** measure on the device (totals only) before naming a cause.
 - Similar never finished on a large library: every photo was compared with every other, and the
   test sets were too small to show it. **Avoid:** time anything pairwise at real library size.
+- Buttons filled with the panel colour, or not filled at all, looked like plain text in dark mode. Check controls in every theme before calling a screen done.
+- Started a second test run while the first was still going; they fought over files and overloaded the emulator. One run at a time.

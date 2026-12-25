@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.formatDuration
@@ -123,44 +124,34 @@ fun TextAction(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(controlShape)
-            .background(if (filled) color else Color.Transparent),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            .background(if (filled) color else Theme.colors.control),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         indication = LocalIndication.current,
     ) {
         Text(label, style = Type.label, color = if (filled) Theme.colors.onAccent else color)
     }
 }
 
-/**
- * A quieter button on a tile of its own. Unlike a text-only [TextAction], its edge shows, so
- * it lines up with the writing above it.
- */
-@Composable
-fun TileAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Theme.colors.text) {
-    UnstyledButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp).clip(controlShape).background(Theme.colors.surface),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        indication = LocalIndication.current,
-    ) {
-        Text(label, style = Type.label, color = color)
-    }
-}
-
 /** A selectable option, used for sort orders and settings. */
 @Composable
-fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+fun Choice(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    padding: Dp = 14.dp,
+    onClick: () -> Unit,
+) {
     val colors = Theme.colors
     UnstyledButton(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 40.dp)
             .clip(controlShape)
-            .background(if (selected) colors.text else colors.surface),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            .background(if (selected) colors.text else colors.control),
+        contentPadding = PaddingValues(horizontal = padding, vertical = 8.dp),
         indication = LocalIndication.current,
     ) {
-        Text(label, style = Type.label, color = if (selected) colors.background else colors.text)
+        Text(label, style = Type.label, color = if (selected) colors.background else colors.text, maxLines = 1)
     }
 }
 
@@ -173,8 +164,9 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (onBack != null) IconAction(Lucide.ArrowLeft, "Back", onBack)
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {

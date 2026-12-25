@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.search.IndexProgress
 import app.swipeclean.ui.component.TextAction
-import app.swipeclean.ui.component.TileAction
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import com.composeunstyled.Text
@@ -32,7 +31,7 @@ fun IndexSection(state: IndexState, onStart: () -> Unit, onPause: () -> Unit, mo
         val total = progress?.total
         if (progress != null && total != null && total > 0) ProgressLine(progress.done.toFloat() / total)
         if (progress != null) {
-            TileAction("Pause indexing", onPause, Modifier.fillMaxWidth())
+            TextAction("Pause indexing", onPause, Modifier.fillMaxWidth(), filled = false)
         } else {
             TextAction(if (state.looked == 0) "Index photos" else "Index new photos", onStart, Modifier.fillMaxWidth())
         }
@@ -42,7 +41,7 @@ fun IndexSection(state: IndexState, onStart: () -> Unit, onPause: () -> Unit, mo
 @Composable
 private fun ProgressLine(fraction: Float) {
     Box(
-        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Theme.colors.surface)
+        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Theme.colors.control)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
     ) {
         Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Theme.colors.accent))
