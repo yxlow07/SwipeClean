@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 
 private const val WORK = "faces"
 private const val CHANNEL = "faces"
@@ -53,15 +54,18 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 if (gone.isNotEmpty()) app.faces.forget(gone)
             }
             var shown = 0L
-            app.faceScanner.scan(
-                images.filter { it.bucketId in albums },
-                threshold = { app.settings.settings.first().faceMatch },
-            ) { done, total ->
-                setProgress(workDataOf(DONE to done, TOTAL to total))
-                // Android drops notification updates that come too often.
-                if (System.currentTimeMillis() - shown > 1000) {
-                    shown = System.currentTimeMillis()
-                    showProgress(done, total)
+            // Search indexing steps aside until this is done.
+            app.heavyWork.withLock {
+                app.faceScanner.scan(
+                    images.filter { it.bucketId in albums },
+                    threshold = { app.settings.settings.first().faceMatch },
+                ) { done, total ->
+                    setProgress(workDataOf(DONE to done, TOTAL to total))
+                    // Android drops notification updates that come too often.
+                    if (System.currentTimeMillis() - shown > 1000) {
+                        shown = System.currentTimeMillis()
+                        showProgress(done, total)
+                    }
                 }
             }
             Result.success()

@@ -17,6 +17,9 @@ import app.swipeclean.core.faces.FaceScan
 import app.swipeclean.core.faces.Person
 import app.swipeclean.core.faces.Rejection
 import app.swipeclean.core.faces.Tag
+import app.swipeclean.core.search.Look
+import app.swipeclean.core.search.PageText
+import app.swipeclean.core.search.SearchDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
@@ -77,17 +80,18 @@ interface FeaturesDao {
     suspend fun upsert(features: List<Features>)
 }
 
-// Version 2 adds the features table, version 3 the face tables, 4 the tags. Never fall back to a destructive migration: it would
+// Version 2 adds the features table, version 3 the face tables, 4 the tags, 5 the search index. Never fall back to a destructive migration: it would
 // erase the bin's records.
 @Database(
-    entities = [BinEntry::class, Features::class, Person::class, Face::class, Rejection::class, FaceScan::class, Tag::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    entities = [BinEntry::class, Features::class, Person::class, Face::class, Rejection::class, FaceScan::class, Tag::class, Look::class, PageText::class],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bin(): BinDao
     abstract fun features(): FeaturesDao
     abstract fun faces(): FaceDao
+    abstract fun search(): SearchDao
 
     companion object {
         fun open(context: Context): AppDatabase = Room

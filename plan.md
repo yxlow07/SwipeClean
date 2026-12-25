@@ -364,10 +364,11 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - `tag(mediaId, personId)`, database version 4. A tag says who is in a photo and does not
   teach recognition. Unticking someone also removes their face found in that photo.
 
-## Search (milestone 1 done: model test)
+## Search
 
-5,000 COCO val2017 photos at 384 px. "Word" = share of the best 10 right for a one-word query;
-"caption" = right photo in the best 10 for a full sentence.
+Plain words plus tagged people (any of them), dates and album names. All on the phone.
+
+Model test (milestone 1), 5,000 public photos:
 
 | Model (image + text) | Model files | Word | Caption | Licence |
 |---|---|---|---|---|
@@ -377,11 +378,14 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 | MobileCLIP-S0, fp16 + int8 | 66 MB | 0.865 | 0.657 | Apple, research only |
 | CLIP B/32, int8 + int8 | 153 MB | 0.796 | 0.531 | MIT |
 
-Phone (400 photos): SigLIP int8 115 ms a photo plus 14 ms to decode, no slowdown from heat;
-query 36 ms. MobileCLIP-S2 fp16 185 ms. Text reading about 0.5 s a photo on the slow cores
-(fast cores not measured). APK with ONNX Runtime and ML Kit, without models: 130 MB.
+Chosen: **MobileCLIP-S2** (your choice; Apple's licence covers research use only, see
+`licenses/mobileclip.txt`). Pictures are squashed to a square rather than cropped: same accuracy
+on normal photos, and the ends of tall screenshots stay findable (about 0.62 against 0.10).
 
-**Choice:** SigLIP int8 + int8. Run by ONNX Runtime (OpenCV cannot load the int8 files).
-To check in milestone 2: phone embeddings match the desktop ones; a Kotlin tokenizer for
-SigLIP's vocabulary matches reference token ids; ML Kit needs R8 keep rules
-(`com.google.mlkit.**`, `com.google.android.gms.internal.mlkit_**`).
+- [x] Milestone 1: model test.
+- [x] Milestone 2: index (database v5, picture and text passes, background job that takes turns
+  with the face scan, Settings section to start and pause).
+- [ ] Milestone 3: search (query reading, tokenizer from `assets/search_merges.txt`, ranking,
+  screen, people chips). Vocabulary: 256 bytes, the same with `</w>`, one word per merge line,
+  then start and end tokens. Pad with id 0 to 77.
+- [ ] Milestone 4: phone run; check ARM results against desktop values; tune the cut-off.

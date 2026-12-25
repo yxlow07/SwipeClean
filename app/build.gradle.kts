@@ -57,8 +57,11 @@ android {
     packaging { jniLibs.excludes += "**/libLiteRtClGlAccelerator.so" }
 
     // The model is memory-mapped, so it must stay uncompressed.
-    androidResources { noCompress += "tflite" }
+    androidResources { noCompress += listOf("tflite", "onnx") }
 }
+
+// The upgrade test builds old databases from the exported schemas.
+android.sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 
 room3 { schemaDirectory("$projectDir/schemas") }
 
@@ -86,6 +89,8 @@ dependencies {
     implementation(libs.work)
     implementation(libs.mediapipe.vision)
     implementation(libs.opencv)
+    implementation(libs.onnxruntime)
+    implementation(libs.mlkit.text)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

@@ -3,6 +3,7 @@ package app.swipeclean.core.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import app.swipeclean.core.faces.SAME_PERSON
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -56,6 +57,7 @@ private val faceSizeKey = floatPreferencesKey("min_face_size")
 private val faceMatchKey = floatPreferencesKey("face_match")
 private val likesKey = stringSetPreferencesKey("likes")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
+private val searchKey = booleanPreferencesKey("search_on")
 
 class SettingsStore(private val context: Context) {
     private val allowed =
@@ -82,6 +84,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setFaceAlbums(albums: Set<Long>) {
         context.store.edit { it[faceAlbumsKey] = albums.mapTo(HashSet()) { id -> id.toString() } }
+    }
+
+    /** Whether photos are to be indexed for search. */
+    val searchOn: Flow<Boolean> = context.store.data.map { it[searchKey] == true }
+
+    suspend fun setSearchOn(on: Boolean) {
+        context.store.edit { it[searchKey] = on }
     }
 
     suspend fun update(change: (Settings) -> Settings) {
