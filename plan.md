@@ -187,7 +187,7 @@ card around every item, no decorative labels, gradients or entrance animations.
 | Gesture | Result |
 |---|---|
 | Swipe up | Bin, then next photo |
-| Swipe down | Back to the album, scrolled to this photo. Staged photos stay staged |
+| Swipe down | An action bar across the top: tag, like, share, bin, back to album. Swipe again, push up or press Back to put it away |
 | Swipe left or right | Browse |
 | Pinch or double tap | Zoom. Swipe to bin or keep is off while zoomed |
 | Tap | Show or hide controls |

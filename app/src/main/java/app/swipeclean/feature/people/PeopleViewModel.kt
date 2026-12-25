@@ -10,6 +10,7 @@ import app.swipeclean.core.faces.FaceModels
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.FaceScanWorker
 import app.swipeclean.core.faces.Person
+import app.swipeclean.core.faces.Removed
 import app.swipeclean.core.faces.ScanState
 import app.swipeclean.core.faces.Tag
 import app.swipeclean.core.media.MediaItem
@@ -69,6 +70,7 @@ fun peopleOf(
 }
 
 private const val FACES_PAUSE_MILLIS = 500L
+private const val UNDO_DEPTH = 10
 
 class PeopleViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
@@ -160,22 +162,55 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     fun reset() {
         viewModelScope.launch {
             FaceScanWorker.stop(app)
+            forgetRemovals()
             app.settings.setFaceAlbums(emptySet())
             store.clear()
         }
     }
 
+    /** The last few times someone was taken out of photos, newest last. */
+    private val removals = MutableStateFlow(emptyList<Removed>())
+
+    /** The removal the undo bar is offering to take back, or null when it is not showing. */
+    val justRemoved = MutableStateFlow<Removed?>(null)
+
     fun tag(photos: List<Long>, person: Long) = edit { store.tag(photos, person) }
     fun tagName(photos: List<Long>, name: String) = edit { store.tagName(photos, name) }
-    fun untag(photos: List<Long>, person: Long) = edit { store.untag(photos, person) }
+    fun untag(photos: List<Long>, person: Long) = edit { keep(store.untag(photos, person)) }
 
     fun nameFaces(faces: List<Long>, name: String) = edit { store.nameFaces(faces, name) }
     fun rename(person: Long, name: String) = edit { store.rename(person, name) }
-    fun merge(from: Long, into: Long) = edit { store.merge(from, into) }
+    fun merge(from: Long, into: Long) = edit {
+        // Putting something back could undo part of the merge.
+        forgetRemovals()
+        store.merge(from, into)
+    }
     fun move(faces: List<Long>, to: Long?) = edit { store.move(faces, to) }
-    fun remove(faces: List<Long>, from: Long) = edit { store.remove(faces, from) }
+    fun remove(faces: List<Long>, from: Long) = edit { keep(store.remove(faces, from)) }
     fun setHidden(person: Long, hidden: Boolean) = edit { store.setHidden(person, hidden) }
     fun setCover(person: Long, face: Long) = edit { store.setCover(person, face) }
+
+    private fun keep(removed: Removed?) {
+        if (removed == null) return
+        removals.value = (removals.value + removed).takeLast(UNDO_DEPTH)
+        justRemoved.value = removed
+    }
+
+    fun undoRemoval() {
+        val last = removals.value.lastOrNull() ?: return
+        removals.value = removals.value.dropLast(1)
+        justRemoved.value = null
+        edit { store.putBack(last) }
+    }
+
+    fun hideRemoved() {
+        justRemoved.value = null
+    }
+
+    private fun forgetRemovals() {
+        removals.value = emptyList()
+        justRemoved.value = null
+    }
 
     private fun edit(change: suspend () -> Unit) {
         viewModelScope.launch { change() }

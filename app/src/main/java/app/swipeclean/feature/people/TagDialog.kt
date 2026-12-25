@@ -1,6 +1,5 @@
 package app.swipeclean.feature.people
 
-import app.swipeclean.ui.component.Panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -37,15 +35,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.faces.FaceRef
+import app.swipeclean.ui.component.Panel
+import app.swipeclean.ui.component.SelectionMark
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
-import com.composables.icons.lucide.Check
-import com.composables.icons.lucide.Lucide
 import com.composeunstyled.Text
-import com.composeunstyled.UnstyledIcon
 import java.io.File
 
 /**
@@ -120,18 +117,9 @@ fun TagDialog(
                             model = person.picture(crop),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
-                                .border(3.dp, if (on) Theme.colors.accent else Color.Transparent, CircleShape),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),
                         )
-                        if (on) {
-                            UnstyledIcon(
-                                Lucide.Check,
-                                contentDescription = null,
-                                modifier = Modifier.align(Alignment.BottomEnd).clip(CircleShape)
-                                    .background(Theme.colors.accent).padding(3.dp).size(16.dp),
-                                tint = Theme.colors.onAccent,
-                            )
-                        }
+                        if (on) SelectionMark(CircleShape)
                     }
                     Text(person.label, style = Type.label, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                 }

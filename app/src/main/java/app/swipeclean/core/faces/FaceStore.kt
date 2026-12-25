@@ -33,6 +33,9 @@ fun ByteArray.toVector(): FloatArray {
     return FloatArray(size) { this[it] / length }
 }
 
+/** What taking someone out of photos undid, for putting it back. */
+class Removed(val person: Person, val faces: List<Face>, val tags: List<Tag>, val standIn: Long?)
+
 /**
  * Everything remembered about faces. The scan and your edits both go through here, one at a
  * time, so neither writes over the other.
@@ -208,13 +211,40 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     }
 
     /** "Not this person": they go to someone of their own, and are never put back. */
-    suspend fun remove(faceIds: List<Long>, from: Long) = editing { takeAway(faceIds, from) }
+    suspend fun remove(faceIds: List<Long>, from: Long): Removed? {
+        var removed: Removed? = null
+        editing {
+            val person = dao.people().firstOrNull { it.id == from } ?: return@editing
+            val wanted = faceIds.toHashSet()
+            val faces = dao.facesFor(from).filter { it.id in wanted }
+            if (faces.isNotEmpty()) removed = Removed(person, faces, emptyList(), takeAway(faceIds, from))
+        }
+        return removed
+    }
 
-    private suspend fun takeAway(faceIds: List<Long>, from: Long) {
+    /** Returns who the faces went to. */
+    private suspend fun takeAway(faceIds: List<Long>, from: Long): Long {
         dao.lock(listOf(from))
         dao.reject(faceIds.map { Rejection(it, from) })
         val other = dao.insert(Person())
         faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = false) }
+        return other
+    }
+
+    /** Puts back what [remove] or [untag] took away. */
+    suspend fun putBack(removed: Removed) = editing {
+        val id = removed.person.id
+        if (dao.people().none { it.id == id }) dao.insert(removed.person)
+        removed.faces.map { it.id }.chunked(CHUNK).forEach {
+            dao.assign(it, id, byHand = true)
+            dao.unreject(it, id)
+        }
+        if (removed.tags.isNotEmpty()) dao.tag(removed.tags)
+        // Whoever held the faces meanwhile may have been numbered, so pruning would keep them.
+        removed.standIn?.let { other ->
+            val unused = dao.facesFor(other).isEmpty() && dao.tags().none { it.personId == other }
+            if (unused && dao.people().any { it.id == other && it.name == null }) dao.deletePerson(other)
+        }
     }
 
     /** Says [personId] is in these photos, whether or not a face of theirs was found there. */
@@ -236,11 +266,19 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     }
 
     /** They are not in these photos: tags go, and so does any face found for them there. */
-    suspend fun untag(mediaIds: List<Long>, personId: Long) = editing {
-        mediaIds.chunked(CHUNK).forEach { dao.untag(it, personId) }
-        val there = mediaIds.toHashSet()
-        val found = dao.faces().filter { it.personId == personId && it.mediaId in there }.map { it.id }
-        if (found.isNotEmpty()) takeAway(found, personId)
+    suspend fun untag(mediaIds: List<Long>, personId: Long): Removed? {
+        var removed: Removed? = null
+        editing {
+            val person = dao.people().firstOrNull { it.id == personId } ?: return@editing
+            val there = mediaIds.toHashSet()
+            val tags = dao.tags().filter { it.personId == personId && it.mediaId in there }
+            val faces = dao.facesFor(personId).filter { it.mediaId in there }
+            if (tags.isEmpty() && faces.isEmpty()) return@editing
+            mediaIds.chunked(CHUNK).forEach { dao.untag(it, personId) }
+            val standIn = if (faces.isEmpty()) null else takeAway(faces.map { it.id }, personId)
+            removed = Removed(person, faces, tags, standIn)
+        }
+        return removed
     }
 
     /** Forgets faces of photos that no longer exist anywhere on the phone. */

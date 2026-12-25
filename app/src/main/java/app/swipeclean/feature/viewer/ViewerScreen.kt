@@ -1,14 +1,10 @@
 package app.swipeclean.feature.viewer
 
-import app.swipeclean.ui.component.ContextMenu
-import app.swipeclean.ui.component.MenuAction
-import app.swipeclean.ui.component.share
-import com.composables.icons.lucide.Share2
-import com.composables.icons.lucide.Trash2
-import com.composables.icons.lucide.UserPlus
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -16,9 +12,13 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,14 +38,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
@@ -55,13 +59,18 @@ import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TextAction
+import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import coil3.request.ImageRequest
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Heart
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.UserPlus
 import com.composeunstyled.Text
+import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.DoubleClickToZoomListener
@@ -70,6 +79,7 @@ import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 
 /** Shares of the screen height. Up bins once half the photo is gone; a quick flick also counts. */
+private val HEADER = 68.dp
 private const val BIN_DISTANCE = 0.5f
 private const val FLICK_DISTANCE = 0.1f
 private const val CLOSE_DISTANCE = 0.2f
@@ -100,8 +110,9 @@ fun ViewerScreen(
     var muted by remember { mutableStateOf(true) }
     // Set after undo, so the restored photo is shown once it is back in the list.
     var focus by remember { mutableLongStateOf(-1L) }
-    // The photo whose options are showing.
-    var options by remember { mutableStateOf<MediaItem?>(null) }
+    // Whether the action bar is down. It always acts on the photo in view.
+    var actions by remember { mutableStateOf(false) }
+    BackHandler(actions) { actions = false }
     val context = LocalContext.current
 
     LaunchedEffect(photos, focus) {
@@ -116,7 +127,8 @@ fun ViewerScreen(
 
     Column(modifier.fillMaxSize()) {
         val photo = shown
-        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).zIndex(1f).background(Theme.colors.background)) {
+        // A fixed height, so that the photo stays put when the action bar covers this.
+        Box(Modifier.fillMaxWidth().height(HEADER).zIndex(1f).background(Theme.colors.background)) {
             IconAction(Lucide.ArrowLeft, "Back", onClose, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
             if (photo != null) {
                 Row(
@@ -134,6 +146,20 @@ fun ViewerScreen(
                         Text("${pager.currentPage.coerceAtMost(photos.lastIndex) + 1} of ${photos.size}", style = Type.counter)
                         Text(formatSize(photo.sizeBytes), style = Type.counter, color = Theme.colors.muted)
                     }
+                }
+            }
+            if (actions && photo != null) {
+                val isLiked = photo.id in liked || photo.bucketName == LIKED_ALBUM
+                fun act(run: () -> Unit) = {
+                    actions = false
+                    run()
+                }
+                Row(Modifier.fillMaxSize().background(Theme.colors.surface).testTag("actions")) {
+                    BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
+                    BarAction(if (isLiked) "Liked" else "Like", Lucide.Heart, onClick = act { if (!isLiked) onLike(photo) })
+                    BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
+                    BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
+                    BarAction("Back to album", Lucide.ArrowLeft, onClick = act(onClose))
                 }
             }
         }
@@ -155,26 +181,16 @@ fun ViewerScreen(
                         onBin = { onBin(item) },
                         liked = item.id in liked || item.bucketName == LIKED_ALBUM,
                         onLike = { onLike(item) },
-                        onDown = { options = item },
+                        // Pulling down again, or pushing up, puts the bar away.
+                        onDown = { actions = !actions },
+                        barOpen = actions,
+                        onDismissBar = { actions = false },
                         // Only the page in view plays.
                         playing = page == pager.settledPage,
                         muted = muted,
                         onMuted = { muted = it },
                     )
                 }
-            }
-            options?.let { item ->
-                val isLiked = item.id in liked || item.bucketName == LIKED_ALBUM
-                ContextMenu(
-                    buildList {
-                        add(MenuAction("Tag people", Lucide.UserPlus) { onTag(item) })
-                        if (!isLiked) add(MenuAction("Like", Lucide.Heart) { onLike(item) })
-                        add(MenuAction("Share", Lucide.Share2) { context.share(listOf(item)) })
-                        add(MenuAction("Move to bin", Lucide.Trash2, destructive = true) { onBin(item) })
-                        add(MenuAction("Back to album", Lucide.ArrowLeft, onClick = onClose))
-                    },
-                    onDismiss = { options = null },
-                )
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
@@ -189,12 +205,34 @@ fun ViewerScreen(
 }
 
 @Composable
+private fun RowScope.BarAction(
+    label: String,
+    icon: ImageVector,
+    color: Color = Theme.colors.text,
+    onClick: () -> Unit,
+) {
+    UnstyledButton(
+        onClick = onClick,
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+        indication = LocalIndication.current,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            UnstyledIcon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = color)
+            Text(label, style = Type.label.copy(fontSize = 11.sp), color = color, textAlign = TextAlign.Center, maxLines = 2)
+        }
+    }
+}
+
+@Composable
 private fun SwipeablePhoto(
     photo: MediaItem,
     liked: Boolean,
     onBin: () -> Unit,
     onLike: () -> Unit,
     onDown: () -> Unit,
+    barOpen: Boolean,
+    onDismissBar: () -> Unit,
     playing: Boolean,
     muted: Boolean,
     onMuted: (Boolean) -> Unit,
@@ -202,6 +240,7 @@ private fun SwipeablePhoto(
     // A heart that appears briefly after a double tap.
     val heart = remember { Animatable(0f) }
     val isLiked by rememberUpdatedState(liked)
+    val barShown by rememberUpdatedState(barOpen)
     val like by rememberUpdatedState(onLike)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -245,6 +284,11 @@ private fun SwipeablePhoto(
                             (velocity < -SWIPE_VELOCITY && offset < -height * FLICK_DISTANCE)
                         val down = offset > height * CLOSE_DISTANCE || (velocity > SWIPE_VELOCITY && offset > 0)
                         when {
+                            // With the bar down, a push up only puts it away.
+                            barShown && offset < 0 -> {
+                                onDismissBar()
+                                animate(offset, 0f) { value, _ -> offset = value }
+                            }
                             up -> {
                                 animate(offset, -height, animationSpec = tween(180)) { value, _ -> offset = value }
                                 onBin()

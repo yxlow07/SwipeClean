@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
@@ -80,16 +83,21 @@ fun PhotoTile(
                     .background(Color.Black.copy(alpha = 0.55f), tileShape).padding(horizontal = 4.dp),
             )
         }
-        if (selected) {
-            Box(Modifier.fillMaxSize().border(3.dp, colors.accent, tileShape)) {
-                UnstyledIcon(
-                    Lucide.Check,
-                    contentDescription = null,
-                    modifier = Modifier.align(Alignment.TopEnd).background(colors.accent).padding(2.dp).size(18.dp),
-                    tint = colors.onAccent,
-                )
-            }
-        }
+        if (selected) SelectionMark()
+    }
+}
+
+/** How anything picked looks: an accent border and a tick in a small circle at the top right. */
+@Composable
+fun BoxScope.SelectionMark(shape: Shape = tileShape) {
+    val colors = Theme.colors
+    Box(Modifier.matchParentSize().border(3.dp, colors.accent, shape))
+    Box(
+        Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+            .background(colors.accent, CircleShape).border(1.5.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        UnstyledIcon(Lucide.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = colors.onAccent)
     }
 }
 

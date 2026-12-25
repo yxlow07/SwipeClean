@@ -71,6 +71,7 @@ import app.swipeclean.ui.component.BusyOverlay
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TopBar
+import app.swipeclean.ui.component.UndoBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
 import com.composables.icons.lucide.Images
@@ -205,328 +206,346 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
         model.requests.collect { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
     }
 
-    NavDisplay(
-        backStack = backStack,
-        onBack = ::back,
-        transitionSpec = { quickFade() },
-        popTransitionSpec = { quickFade() },
-        predictivePopTransitionSpec = { quickFade() },
-        entryProvider = entryProvider {
-            entry<AlbumsKey> {
-                Column(Modifier.fillMaxSize()) {
-                    TopBar("Albums")
-                    if (access == PhotoAccess.Selected) SelectedOnlyNotice(model::refreshAccess)
-                    SearchBar({
-                        search.clear()
-                        backStack.add(SearchKey)
-                    })
-                    if (!library.loading && library.albums.isEmpty()) {
-                        Message("No photos yet", "Photos you take or save will show up here as albums.", Modifier.weight(1f))
-                    } else {
-                        val context = LocalContext.current
-                        AlbumGrid(
-                            library.albums,
-                            columns = settings.albumColumns,
-                            onColumns = { columns -> model.update { it.copy(albumColumns = columns) } },
-                            onOpen = { backStack.add(GridKey(it.id)) },
-                            onFindSimilar = { backStack.add(SimilarKey(it.id)) },
-                            onShare = { context.share(library.album(it.id)) },
-                            onBin = { model.binNow(library.album(it.id)) },
-                            modifier = Modifier.weight(1f),
-                        )
+    val removed by faces.justRemoved.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
+        NavDisplay(
+            backStack = backStack,
+            onBack = ::back,
+            transitionSpec = { quickFade() },
+            popTransitionSpec = { quickFade() },
+            predictivePopTransitionSpec = { quickFade() },
+            entryProvider = entryProvider {
+                entry<AlbumsKey> {
+                    Column(Modifier.fillMaxSize()) {
+                        TopBar("Albums")
+                        if (access == PhotoAccess.Selected) SelectedOnlyNotice(model::refreshAccess)
+                        SearchBar({
+                            search.clear()
+                            backStack.add(SearchKey)
+                        })
+                        if (!library.loading && library.albums.isEmpty()) {
+                            Message("No photos yet", "Photos you take or save will show up here as albums.", Modifier.weight(1f))
+                        } else {
+                            val context = LocalContext.current
+                            AlbumGrid(
+                                library.albums,
+                                columns = settings.albumColumns,
+                                onColumns = { columns -> model.update { it.copy(albumColumns = columns) } },
+                                onOpen = { backStack.add(GridKey(it.id)) },
+                                onFindSimilar = { backStack.add(SimilarKey(it.id)) },
+                                onShare = { context.share(library.album(it.id)) },
+                                onBin = { model.binNow(library.album(it.id)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        BottomBar(AlbumsKey, ::show)
                     }
-                    BottomBar(AlbumsKey, ::show)
                 }
-            }
-            entry<SettingsKey> {
-                val silent by model.canManageMedia.collectAsStateWithLifecycle()
-                Column(Modifier.fillMaxSize()) {
-                    SettingsScreen(
-                        settings,
-                        silent,
-                        model::wouldExpire,
-                        onChange = model::update,
-                        onResetPeople = faces::reset,
-                        modifier = Modifier.weight(1f),
-                        search = {
-                            val indexing by index.state.collectAsStateWithLifecycle()
-                            IndexSection(
-                                indexing,
-                                onStart = {
-                                    if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    index.start()
-                                },
-                                onPause = index::pause,
-                            )
-                        },
-                    )
-                    BottomBar(SettingsKey, ::show)
+                entry<SettingsKey> {
+                    val silent by model.canManageMedia.collectAsStateWithLifecycle()
+                    Column(Modifier.fillMaxSize()) {
+                        SettingsScreen(
+                            settings,
+                            silent,
+                            model::wouldExpire,
+                            onChange = model::update,
+                            onResetPeople = faces::reset,
+                            modifier = Modifier.weight(1f),
+                            search = {
+                                val indexing by index.state.collectAsStateWithLifecycle()
+                                IndexSection(
+                                    indexing,
+                                    onStart = {
+                                        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        index.start()
+                                    },
+                                    onPause = index::pause,
+                                )
+                            },
+                        )
+                        BottomBar(SettingsKey, ::show)
+                    }
                 }
-            }
-            entry<BinKey> {
-                val photos by model.bin.collectAsStateWithLifecycle()
-                val silent by model.canManageMedia.collectAsStateWithLifecycle()
-                val context = LocalContext.current
-                Column(Modifier.fillMaxSize()) {
-                    BinScreen(
-                        photos = photos,
-                        canManageMedia = silent,
-                        partialAccess = access == PhotoAccess.Selected,
-                        onMove = model::moveStagedToTrash,
-                        onRestore = model::restore,
-                        onDelete = model::delete,
-                        onAllowSilent = {
-                            context.startActivity(
-                                Intent(Settings_.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    BottomBar(BinKey, ::show)
-                }
-            }
-            entry<PeopleKey> {
-                val people by faces.people.collectAsStateWithLifecycle()
-                val scan by faces.scan.collectAsStateWithLifecycle()
-                val chosen by faces.albums.collectAsStateWithLifecycle()
-                var choosing by rememberSaveable { mutableStateOf(false) }
-                LaunchedEffect(Unit) { faces.resume() }
-                Column(Modifier.fillMaxSize()) {
-                    val albums = chosen
-                    if (albums != null && (albums.isEmpty() || choosing)) {
-                        AlbumPicker(
-                            library.albums,
-                            albums,
-                            onScan = {
-                                if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                faces.scan(it)
-                                choosing = false
+                entry<BinKey> {
+                    val photos by model.bin.collectAsStateWithLifecycle()
+                    val silent by model.canManageMedia.collectAsStateWithLifecycle()
+                    val context = LocalContext.current
+                    Column(Modifier.fillMaxSize()) {
+                        BinScreen(
+                            photos = photos,
+                            canManageMedia = silent,
+                            partialAccess = access == PhotoAccess.Selected,
+                            onMove = model::moveStagedToTrash,
+                            onRestore = model::restore,
+                            onDelete = model::delete,
+                            onAllowSilent = {
+                                context.startActivity(
+                                    Intent(Settings_.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")),
+                                )
                             },
                             modifier = Modifier.weight(1f),
-                            onBack = if (albums.isEmpty()) null else ({ choosing = false }),
+                            columns = settings.gridColumns,
+                            onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
                         )
-                    } else {
-                        PeopleScreen(
-                            people = people,
-                            scan = scan,
-                            crop = faces::crop,
-                            onOpen = { backStack.add(PersonKey(it.id)) },
-                            onNameFaces = { backStack.add(NamingKey) },
-                            onRename = faces::rename,
-                            onMerge = faces::merge,
-                            onHide = faces::setHidden,
-                            onFavourite = faces::setFavourite,
-                            onChooseAlbums = { choosing = true },
-                            modifier = Modifier.weight(1f),
-                        )
+                        BottomBar(BinKey, ::show)
                     }
-                    BottomBar(PeopleKey, ::show)
                 }
-            }
-            entry<SearchKey> {
-                val people by faces.people.collectAsStateWithLifecycle()
-                val results by search.results.collectAsStateWithLifecycle()
-                val indexing by index.state.collectAsStateWithLifecycle()
-                LaunchedEffect(people) { search.showPeople(people) }
-                LaunchedEffect(indexing.looked, indexing.read) { search.load() }
-                SearchScreen(
-                    search = search,
-                    results = results,
-                    people = people.orEmpty(),
-                    crop = faces::crop,
-                    indexed = indexing.looked,
-                    columns = settings.gridColumns,
-                    scrollTo = model.lastViewedId,
-                    canUndo = model.canUndo,
-                    onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
-                    onOpen = { backStack.add(SearchViewerKey(it.id)) },
-                    onBin = model::binAll,
-                    onUndo = { model.undo() },
-                    onLike = model::like,
-                    onTag = ::tag,
-                    onBack = ::back,
-                )
-            }
-            entry<SearchViewerKey> { key ->
-                val results by search.results.collectAsStateWithLifecycle()
-                val liked by model.liked.collectAsStateWithLifecycle()
-                if (results.photos.isNotEmpty()) {
-                    ViewerScreen(
-                        namesOf = namesOf(),
-                        onTag = { tag(listOf(it)) },
-                        photos = results.photos,
-                        startId = key.photoId,
-                        canUndo = model.canUndo,
-                        onBin = model::bin,
-                        liked = liked,
-                        onLike = model::toggleLike,
-                        onUndo = model::undo,
-                        onViewed = { model.lastViewedId = it },
-                        onClose = ::back,
-                    )
+                entry<PeopleKey> {
+                    val people by faces.people.collectAsStateWithLifecycle()
+                    val scan by faces.scan.collectAsStateWithLifecycle()
+                    val chosen by faces.albums.collectAsStateWithLifecycle()
+                    var choosing by rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { faces.resume() }
+                    Column(Modifier.fillMaxSize()) {
+                        val albums = chosen
+                        if (albums != null && (albums.isEmpty() || choosing)) {
+                            AlbumPicker(
+                                library.albums,
+                                albums,
+                                onScan = {
+                                    if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    faces.scan(it)
+                                    choosing = false
+                                },
+                                modifier = Modifier.weight(1f),
+                                onBack = if (albums.isEmpty()) null else ({ choosing = false }),
+                            )
+                        } else {
+                            PeopleScreen(
+                                people = people,
+                                scan = scan,
+                                crop = faces::crop,
+                                onOpen = { backStack.add(PersonKey(it.id)) },
+                                onNameFaces = { backStack.add(NamingKey) },
+                                onRename = faces::rename,
+                                onMerge = faces::merge,
+                                onHide = faces::setHidden,
+                                onFavourite = faces::setFavourite,
+                                onChooseAlbums = { choosing = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        BottomBar(PeopleKey, ::show)
+                    }
                 }
-            }
-            entry<NamingKey> {
-                val people by faces.people.collectAsStateWithLifecycle()
-                NamingScreen(
-                    people = people.orEmpty(),
-                    crop = faces::crop,
-                    onRename = faces::rename,
-                    onMerge = faces::merge,
-                    onNameFaces = faces::nameFaces,
-                    onHide = { faces.setHidden(it, true) },
-                    onBack = ::back,
-                )
-            }
-            entry<PersonKey> { key ->
-                val people by faces.people.collectAsStateWithLifecycle()
-                val person = people?.firstOrNull { it.id == key.personId }
-                // Merged away, or every photo binned: there is nothing left to show here.
-                LaunchedEffect(people != null && person == null) {
-                    if (people != null && person == null && backStack.lastOrNull() == key) back()
-                }
-                if (person != null) {
-                    PersonScreen(
-                        person = person,
-                        others = people.orEmpty().filter { it.id != person.id && !it.person.hidden },
+                entry<SearchKey> {
+                    val people by faces.people.collectAsStateWithLifecycle()
+                    val results by search.results.collectAsStateWithLifecycle()
+                    val indexing by index.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(people) { search.showPeople(people) }
+                    LaunchedEffect(indexing.looked, indexing.read) { search.load() }
+                    SearchScreen(
+                        search = search,
+                        results = results,
+                        people = people.orEmpty(),
                         crop = faces::crop,
-                        canUndo = model.canUndo,
-                        finding = faces.finding.collectAsStateWithLifecycle().value,
-                        onFind = { faces.findAgain(person.id) },
-                        onFavourite = { faces.setFavourite(person.id, it) },
+                        indexed = indexing.looked,
                         columns = settings.gridColumns,
+                        scrollTo = model.lastViewedId,
+                        canUndo = model.canUndo,
                         onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
-                        onOpen = { backStack.add(PersonViewerKey(person.id, it.id)) },
-                        onRename = { faces.rename(person.id, it) },
-                        onMerge = faces::merge,
-                        onMove = faces::move,
-                        onUntag = { faces.untag(it, person.id) },
-                        onTag = ::tag,
-                        onTagPerson = faces::tag,
-                        onRemove = { faces.remove(it, person.id) },
-                        onCover = { faces.setCover(person.id, it) },
+                        onOpen = { backStack.add(SearchViewerKey(it.id)) },
                         onBin = model::binAll,
                         onUndo = { model.undo() },
+                        onLike = model::like,
+                        onTag = ::tag,
                         onBack = ::back,
                     )
                 }
-            }
-            entry<PersonViewerKey> { key ->
-                val people by faces.people.collectAsStateWithLifecycle()
-                val liked by model.liked.collectAsStateWithLifecycle()
-                val photos = people?.firstOrNull { it.id == key.personId }?.photos
-                LaunchedEffect(people != null && photos == null) {
-                    if (people != null && photos == null && backStack.lastOrNull() == key) back()
-                }
-                if (photos != null) {
-                    ViewerScreen(
-                        namesOf = namesOf(),
-                        onTag = { tag(listOf(it)) },
-                        photos = photos,
-                        startId = key.photoId,
-                        canUndo = model.canUndo,
-                        onBin = model::bin,
-                        liked = liked,
-                        onLike = model::toggleLike,
-                        onUndo = model::undo,
-                        onViewed = { model.lastViewedId = it },
-                        onClose = ::back,
-                    )
-                }
-            }
-            entry<GridKey> { key ->
-                val album = openAlbum(model, key.bucketId)
-                val progress by model.indexing.collectAsStateWithLifecycle()
-                if (album != null) {
-                    if (settings.sort.needsFeatures) {
-                        LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
-                    }
-                    val sorting = progress?.takeIf { settings.sort.needsFeatures }
-                    val names = namesByPhoto()
-                    BusyOverlay(
-                        busy = sorting != null,
-                        label = "Looking at photos, ${sorting?.done} of ${sorting?.total}",
-                        progress = sorting?.let { it.done.toFloat() / it.total },
-                    ) {
-                        GridScreen(
-                            title = album.firstOrNull()?.bucketName ?: "Album",
-                            photos = inOrder(album, names),
-                            captions = names.takeIf { settings.sort == SortOrder.Person },
-                            sort = settings.sort,
-                            columns = settings.gridColumns,
+                entry<SearchViewerKey> { key ->
+                    val results by search.results.collectAsStateWithLifecycle()
+                    val liked by model.liked.collectAsStateWithLifecycle()
+                    if (results.photos.isNotEmpty()) {
+                        ViewerScreen(
+                            namesOf = namesOf(),
+                            onTag = { tag(listOf(it)) },
+                            photos = results.photos,
+                            startId = key.photoId,
                             canUndo = model.canUndo,
-                            onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
-                            onBin = model::binAll,
-                            onLike = model::like,
-                            onTag = ::tag,
-                            onUndo = { model.undo() },
-                            scrollTo = model.lastViewedId,
-                            onSort = { order -> model.update { it.copy(sort = order) } },
-                            onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
-                            onFindSimilar = { backStack.add(SimilarKey(key.bucketId)) },
-                            status = progress?.takeIf { settings.sort.needsFeatures }
-                                ?.let { "Looking at photos, ${it.done} of ${it.total}" },
-                            onBack = ::back,
+                            onBin = model::bin,
+                            liked = liked,
+                            onLike = model::toggleLike,
+                            onUndo = model::undo,
+                            onViewed = { model.lastViewedId = it },
+                            onClose = ::back,
                         )
                     }
                 }
-            }
-            entry<ViewerKey> { key ->
-                val album = openAlbum(model, key.bucketId)
-                val liked by model.liked.collectAsStateWithLifecycle()
-                if (album != null) {
-                    ViewerScreen(
-                        namesOf = namesOf(),
-                        onTag = { tag(listOf(it)) },
-                        photos = inOrder(album, namesByPhoto()),
-                        startId = key.photoId,
-                        canUndo = model.canUndo,
-                        onBin = model::bin,
-                        liked = liked,
-                        onLike = model::toggleLike,
-                        onUndo = model::undo,
-                        onViewed = { model.lastViewedId = it },
-                        onClose = ::back,
+                entry<NamingKey> {
+                    val people by faces.people.collectAsStateWithLifecycle()
+                    NamingScreen(
+                        people = people.orEmpty(),
+                        crop = faces::crop,
+                        onRename = faces::rename,
+                        onMerge = faces::merge,
+                        onNameFaces = faces::nameFaces,
+                        onHide = { faces.setHidden(it, true) },
+                        onBack = ::back,
                     )
                 }
-            }
-            entry<SimilarKey> { key ->
-                val result by model.similar.collectAsStateWithLifecycle()
-                val progress by model.indexing.collectAsStateWithLifecycle()
-                val comparing by model.comparing.collectAsStateWithLifecycle()
-                LaunchedEffect(key.bucketId, library.items) {
-                    model.open(key.bucketId)
-                    if (!library.loading) model.index(key.bucketId)
+                entry<PersonKey> { key ->
+                    val people by faces.people.collectAsStateWithLifecycle()
+                    val person = people?.firstOrNull { it.id == key.personId }
+                    // Merged away, or every photo binned: there is nothing left to show here.
+                    LaunchedEffect(people != null && person == null) {
+                        if (people != null && person == null && backStack.lastOrNull() == key) back()
+                    }
+                    if (person != null) {
+                        PersonScreen(
+                            person = person,
+                            others = people.orEmpty().filter { it.id != person.id && !it.person.hidden },
+                            crop = faces::crop,
+                            canUndo = model.canUndo,
+                            finding = faces.finding.collectAsStateWithLifecycle().value,
+                            onFind = { faces.findAgain(person.id) },
+                            onFavourite = { faces.setFavourite(person.id, it) },
+                            columns = settings.gridColumns,
+                            onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
+                            onOpen = { backStack.add(PersonViewerKey(person.id, it.id)) },
+                            onRename = { faces.rename(person.id, it) },
+                            onMerge = faces::merge,
+                            onMove = faces::move,
+                            onUntag = { faces.untag(it, person.id) },
+                            onTag = ::tag,
+                            onTagPerson = faces::tag,
+                            onRemove = { faces.remove(it, person.id) },
+                            onCover = { faces.setCover(person.id, it) },
+                            onBin = model::binAll,
+                            onUndo = { model.undo() },
+                            onBack = ::back,
+                            faces = settings.personFaces,
+                            onFaces = { shown -> model.update { it.copy(personFaces = shown) } },
+                        )
+                    }
                 }
-                val current = result?.takeIf { it.bucketId == key.bucketId }
-                Column(Modifier.fillMaxSize()) {
-                    BusyOverlay(
-                        modifier = Modifier.weight(1f),
-                        busy = current?.complete != true || progress != null,
-                        label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" }
-                            ?: comparing?.let { "Comparing photos, ${(it * 100).toInt()}%" } ?: "Finding look-alikes",
-                        progress = progress?.let { it.done.toFloat() / it.total } ?: comparing,
-                    ) {
-                        Column(Modifier.fillMaxSize()) {
-                            SimilarScreen(
-                                title = "Similar",
-                                groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
-                                progress = progress,
-                                complete = result?.complete == true,
+                entry<PersonViewerKey> { key ->
+                    val people by faces.people.collectAsStateWithLifecycle()
+                    val liked by model.liked.collectAsStateWithLifecycle()
+                    val photos = people?.firstOrNull { it.id == key.personId }?.photos
+                    LaunchedEffect(people != null && photos == null) {
+                        if (people != null && photos == null && backStack.lastOrNull() == key) back()
+                    }
+                    if (photos != null) {
+                        ViewerScreen(
+                            namesOf = namesOf(),
+                            onTag = { tag(listOf(it)) },
+                            photos = photos,
+                            startId = key.photoId,
+                            canUndo = model.canUndo,
+                            onBin = model::bin,
+                            liked = liked,
+                            onLike = model::toggleLike,
+                            onUndo = model::undo,
+                            onViewed = { model.lastViewedId = it },
+                            onClose = ::back,
+                        )
+                    }
+                }
+                entry<GridKey> { key ->
+                    val album = openAlbum(model, key.bucketId)
+                    val progress by model.indexing.collectAsStateWithLifecycle()
+                    if (album != null) {
+                        if (settings.sort.needsFeatures) {
+                            LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
+                        }
+                        val sorting = progress?.takeIf { settings.sort.needsFeatures }
+                        val names = namesByPhoto()
+                        BusyOverlay(
+                            busy = sorting != null,
+                            label = "Looking at photos, ${sorting?.done} of ${sorting?.total}",
+                            progress = sorting?.let { it.done.toFloat() / it.total },
+                        ) {
+                            GridScreen(
+                                title = album.firstOrNull()?.bucketName ?: "Album",
+                                photos = inOrder(album, names),
+                                captions = names.takeIf { settings.sort == SortOrder.Person },
+                                sort = settings.sort,
+                                columns = settings.gridColumns,
                                 canUndo = model.canUndo,
+                                onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
                                 onBin = model::binAll,
+                                onLike = model::like,
+                                onTag = ::tag,
                                 onUndo = { model.undo() },
-                                modifier = Modifier.weight(1f),
-                                // From the bottom bar this is a top-level screen with no back arrow.
-                                onBack = if (key.bucketId == null) null else ::back,
+                                scrollTo = model.lastViewedId,
+                                onSort = { order -> model.update { it.copy(sort = order) } },
+                                onOpen = { backStack.add(ViewerKey(key.bucketId, it.id)) },
+                                onFindSimilar = { backStack.add(SimilarKey(key.bucketId)) },
+                                status = progress?.takeIf { settings.sort.needsFeatures }
+                                    ?.let { "Looking at photos, ${it.done} of ${it.total}" },
+                                onBack = ::back,
                             )
                         }
+                    }
                 }
-                    if (key.bucketId == null) BottomBar(key, ::show)
+                entry<ViewerKey> { key ->
+                    val album = openAlbum(model, key.bucketId)
+                    val liked by model.liked.collectAsStateWithLifecycle()
+                    if (album != null) {
+                        ViewerScreen(
+                            namesOf = namesOf(),
+                            onTag = { tag(listOf(it)) },
+                            photos = inOrder(album, namesByPhoto()),
+                            startId = key.photoId,
+                            canUndo = model.canUndo,
+                            onBin = model::bin,
+                            liked = liked,
+                            onLike = model::toggleLike,
+                            onUndo = model::undo,
+                            onViewed = { model.lastViewedId = it },
+                            onClose = ::back,
+                        )
+                    }
                 }
-            }
-        },
-    )
+                entry<SimilarKey> { key ->
+                    val result by model.similar.collectAsStateWithLifecycle()
+                    val progress by model.indexing.collectAsStateWithLifecycle()
+                    val comparing by model.comparing.collectAsStateWithLifecycle()
+                    LaunchedEffect(key.bucketId, library.items) {
+                        model.open(key.bucketId)
+                        if (!library.loading) model.index(key.bucketId)
+                    }
+                    val current = result?.takeIf { it.bucketId == key.bucketId }
+                    Column(Modifier.fillMaxSize()) {
+                        BusyOverlay(
+                            modifier = Modifier.weight(1f),
+                            busy = current?.complete != true || progress != null,
+                            label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" }
+                                ?: comparing?.let { "Comparing photos, ${(it * 100).toInt()}%" } ?: "Finding look-alikes",
+                            progress = progress?.let { it.done.toFloat() / it.total } ?: comparing,
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                SimilarScreen(
+                                    title = "Similar",
+                                    groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
+                                    progress = progress,
+                                    complete = result?.complete == true,
+                                    canUndo = model.canUndo,
+                                    onBin = model::binAll,
+                                    onUndo = { model.undo() },
+                                    modifier = Modifier.weight(1f),
+                                    // From the bottom bar this is a top-level screen with no back arrow.
+                                    onBack = if (key.bucketId == null) null else ::back,
+                                )
+                            }
+                    }
+                        if (key.bucketId == null) BottomBar(key, ::show)
+                    }
+                }
+            },
+        )
+        // Above every screen: taking out someone's last photo leaves their page.
+        removed?.let { removal ->
+            UndoBar(
+                "Removed from ${removal.person.name ?: "this face group"}",
+                of = removal,
+                onUndo = faces::undoRemoval,
+                onTimeout = faces::hideRemoved,
+                // Clear of the tabs and the bin button.
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+            )
+        }
+    }
     tagging?.let { ids ->
         val people by faces.people.collectAsStateWithLifecycle()
         val photos = ids.toList()
