@@ -1,6 +1,10 @@
 package app.swipeclean.feature.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,10 +50,8 @@ import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import java.io.File
 
-private const val SUGGESTIONS = 4
-
 @Composable
-private fun Panel(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun Panel(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(controlShape).background(Theme.colors.surface).padding(16.dp),
@@ -76,40 +78,67 @@ fun NameDialog(
 ) {
     var value by remember { mutableStateOf(TextFieldValue(current, TextRange(0, current.length))) }
     val name = value.text.trim()
-    val same = others.firstOrNull { name.isNotEmpty() && it.person.name.equals(name, ignoreCase = true) }
-    val focus = remember { FocusRequester() }
+    val same = others.named(name)
     fun done() {
         if (same != null) onMerge(same) else onName(name)
         onDismiss()
     }
     Panel("Name", onDismiss) {
+        // Gives way to the buttons when the keyboard leaves little room.
+        NameEntry(value, { value = it }, others, crop, ::done, Modifier.weight(1f, fill = false))
+        if (same != null) Text("Someone is already called ${same.label}. Saving merges the two.", style = Type.label)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            TextAction("Cancel", onDismiss, filled = false)
+            TextAction(if (same != null) "Merge" else "Save", ::done)
+        }
+    }
+}
+
+/** The person already called [name], whatever the capitals. */
+fun List<PersonInfo>.named(name: String): PersonInfo? =
+    firstOrNull { name.isNotEmpty() && it.person.name.equals(name, ignoreCase = true) }
+
+/** A field for a name, over a list of the names already given that match what is typed. */
+@Composable
+fun NameEntry(
+    value: TextFieldValue,
+    onValue: (TextFieldValue) -> Unit,
+    others: List<PersonInfo>,
+    crop: (FaceRef) -> File,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val name = value.text.trim()
+    val focus = remember { FocusRequester() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicTextField(
             value = value,
-            onValueChange = { value = it },
+            onValueChange = onValue,
             singleLine = true,
             textStyle = Type.body.copy(color = Theme.colors.text),
             cursorBrush = SolidColor(Theme.colors.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { done() }),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focus)
                 .testTag("name")
                 .clip(controlShape)
                 .background(Theme.colors.background)
+                .border(1.dp, Theme.colors.muted.copy(alpha = 0.35f), controlShape)
                 .padding(14.dp),
         )
         LaunchedEffect(Unit) { focus.requestFocus() }
-        if (same == null) {
+        if (others.named(name) == null) {
             // Names starting with what you typed come first.
-            others.filter { it.person.name?.contains(name, ignoreCase = true) == true }
+            val matches = others.filter { it.person.name?.contains(name, ignoreCase = true) == true }
                 .sortedByDescending { it.person.name!!.startsWith(name, ignoreCase = true) }
-                .take(SUGGESTIONS)
-                .forEach { person ->
+            LazyColumn(Modifier.heightIn(max = 260.dp).testTag("suggestions")) {
+                items(matches, key = { it.id }) { person ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable {
                             val full = person.person.name!!
-                            value = TextFieldValue(full, TextRange(full.length))
+                            onValue(TextFieldValue(full, TextRange(full.length)))
                         },
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -123,11 +152,7 @@ fun NameDialog(
                         Text(person.label, style = Type.body, maxLines = 1)
                     }
                 }
-        }
-        if (same != null) Text("Someone is already called ${same.label}. Saving merges the two.", style = Type.label)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextAction("Cancel", onDismiss, filled = false)
-            TextAction(if (same != null) "Merge" else "Save", ::done)
+            }
         }
     }
 }
