@@ -57,7 +57,7 @@ android {
     packaging { jniLibs.excludes += "**/libLiteRtClGlAccelerator.so" }
 
     // The model is memory-mapped, so it must stay uncompressed.
-    androidResources { noCompress += "tflite" }
+    androidResources { noCompress += listOf("tflite", "onnx") }
 }
 
 room3 { schemaDirectory("$projectDir/schemas") }

@@ -3,7 +3,11 @@ package app.swipeclean
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.app.Activity
+import android.app.Application
 import android.content.ContentUris
+import android.os.Bundle
+import android.view.WindowManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -23,6 +27,16 @@ import kotlin.concurrent.thread
 
 /** Throwaway: times the search models on real photos. Reads only, and logs only numbers. */
 fun searchProbe(context: Context) = thread {
+    // A screen that sleeps would push the app to the slow cores and spoil the timings.
+    (context as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(a: Activity) = a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        override fun onActivityCreated(a: Activity, b: Bundle?) {}
+        override fun onActivityStarted(a: Activity) {}
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivityStopped(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+        override fun onActivityDestroyed(a: Activity) {}
+    })
     fun say(text: String) = Log.i("SearchProbe", text)
     runCatching {
         Thread.sleep(3000)
@@ -47,14 +61,15 @@ fun searchProbe(context: Context) = thread {
             env.createSession(model, options).use { session ->
                 say("$name load=${SystemClock.elapsedRealtime() - started}ms")
                 if (name.startsWith("text")) {
-                    val ids = java.nio.LongBuffer.wrap(LongArray(77) { 320L })
-                    OnnxTensor.createTensor(env, ids, longArrayOf(1, 77)).use { input ->
+                    val length = if (name.contains("sig")) 64 else 77
+                    val ids = java.nio.LongBuffer.wrap(LongArray(length) { 320L })
+                    OnnxTensor.createTensor(env, ids, longArrayOf(1, length.toLong())).use { input ->
                         val at = SystemClock.elapsedRealtime()
                         repeat(5) { session.run(mapOf("input_ids" to input)).close() }
                         say("$name query=${(SystemClock.elapsedRealtime() - at) / 5}ms")
                     }
                 } else {
-                    val side = if (name.startsWith("vision_b32")) 224 else 256
+                    val side = if (name.contains("sig")) 224 else 256
                     var decode = 0L
                     var run = 0L
                     var done = 0
@@ -104,7 +119,7 @@ fun searchProbe(context: Context) = thread {
 
 private const val COUNT = 400
 private const val TEXT_PX = 1600
-private const val LONG_RUN = "vision_a_s2.onnx"
+private const val LONG_RUN = "vision_a_sig8.onnx"
 
 private fun square(source: Bitmap, side: Int): FloatBuffer {
     val soft = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
