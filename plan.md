@@ -345,3 +345,6 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - Checked on the emulator: three photos of three people each gave each person all three
   photos; the slider at maximum left only the large faces. 20 device tests passed.
 - A person's **Photos** view shows whole photos; square crops hid people at the sides.
+- Also checked on the emulator: only a newly added photo is scanned; rename, move, hide and
+  binning from a person page work; an update over the old version keeps the bin.
+- A move teaches the app: moving a face to the wrong person makes similar new faces follow.

@@ -51,6 +51,13 @@ class ClusteringTest {
     }
 
     @Test
+    fun theMatcherSaysHowCloseTheNearestPersonIs() {
+        val matcher = Matcher(listOf(FaceVector(1, floatArrayOf(1f, 0f), current = 7)))
+        assertEquals(1f, matcher.closest(floatArrayOf(1f, 0f)), 0.001f)
+        assertEquals(0f, matcher.closest(floatArrayOf(0f, 1f)), 0.001f)
+    }
+
+    @Test
     fun peopleYouToldApartStayApart() {
         assertEquals(setOf(setOf(1L), setOf(2L)), grouped(face(1, 0.0, owner = 10), face(2, 5.0, owner = 11)))
     }

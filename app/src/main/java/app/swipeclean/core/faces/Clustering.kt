@@ -95,8 +95,13 @@ class Matcher(known: List<FaceVector>, private val threshold: Float = SAME_PERSO
         }
     }
 
-    /** The person this face belongs to; [newPerson] is called if it is nobody known. */
-    /** [taken] are the people already found in the same photo. */
+    /** How much this face looks like the closest one known. */
+    fun closest(vector: FloatArray): Float = looks.maxOfOrNull { it.likeness(vector) } ?: 0f
+
+    /**
+     * The person this face belongs to; [newPerson] is called if it is nobody known.
+     * [taken] are the people already found in the same photo.
+     */
     suspend fun place(face: FaceVector, taken: Set<Long> = emptySet(), newPerson: suspend () -> Long): Long {
         var best: Look? = null
         var bestLikeness = threshold
