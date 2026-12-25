@@ -1,5 +1,7 @@
 package app.swipeclean
 
+import app.swipeclean.feature.people.TagDialog
+import androidx.compose.runtime.remember
 import android.Manifest
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.PeopleViewModel
@@ -114,6 +116,24 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     val library by model.library.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(AlbumsKey)
     val faces: PeopleViewModel = viewModel()
+    // The photos being tagged, while the sheet for that is open.
+    var tagging by rememberSaveable { mutableStateOf<LongArray?>(null) }
+    fun tag(photos: List<MediaItem>) {
+        tagging = photos.map { it.id }.toLongArray()
+    }
+    @Composable
+    fun namesOf(): (MediaItem) -> String {
+        val people by faces.people.collectAsStateWithLifecycle()
+        val byPhoto = remember(people) {
+            val names = HashMap<Long, MutableList<String>>()
+            people?.forEach { person ->
+                val name = person.person.name ?: return@forEach
+                person.photos.forEach { names.getOrPut(it.id) { mutableListOf() } += name }
+            }
+            names
+        }
+        return { byPhoto[it.id]?.joinToString().orEmpty() }
+    }
     LaunchedEffect(library.items) { faces.show(library.items) }
     // Asked when a scan starts, for its progress notification. The scan runs either way.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -281,6 +301,9 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         onRename = { faces.rename(person.id, it) },
                         onMerge = faces::merge,
                         onMove = faces::move,
+                        onUntag = { faces.untag(it, person.id) },
+                        onTag = ::tag,
+                        onTagPerson = faces::tag,
                         onRemove = { faces.remove(it, person.id) },
                         onCover = { faces.setCover(person.id, it) },
                         onBin = model::binAll,
@@ -298,6 +321,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                 }
                 if (photos != null) {
                     ViewerScreen(
+                        namesOf = namesOf(),
+                        onTag = { tag(listOf(it)) },
                         photos = photos,
                         startId = key.photoId,
                         canUndo = model.canUndo,
@@ -332,6 +357,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
                             onBin = model::binAll,
                             onLike = model::like,
+                            onTag = ::tag,
                             onUndo = { model.undo() },
                             scrollTo = model.lastViewedId,
                             onSort = { order -> model.update { it.copy(sort = order) } },
@@ -349,6 +375,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                 val liked by model.liked.collectAsStateWithLifecycle()
                 if (album != null) {
                     ViewerScreen(
+                        namesOf = namesOf(),
+                        onTag = { tag(listOf(it)) },
                         photos = album,
                         startId = key.photoId,
                         canUndo = model.canUndo,
@@ -393,6 +421,19 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             }
         },
     )
+    tagging?.let { ids ->
+        val people by faces.people.collectAsStateWithLifecycle()
+        val photos = ids.toList()
+        TagDialog(
+            photos = ids.toSet(),
+            people = people.orEmpty(),
+            crop = faces::crop,
+            onTag = { faces.tag(photos, it) },
+            onUntag = { faces.untag(photos, it) },
+            onNewName = { faces.tagName(photos, it) },
+            onDismiss = { tagging = null },
+        )
+    }
 }
 
 private fun quickFade() = fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS))

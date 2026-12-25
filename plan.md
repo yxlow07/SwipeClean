@@ -358,3 +358,8 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - A full grouping runs for a first scan, a new choice of albums or a new slider value. Other
   new photos are only compared with the people already found.
 - Settings has **Start People over**.
+
+### Tags (2026-12-25)
+
+- `tag(mediaId, personId)`, database version 4. A tag says who is in a photo and does not
+  teach recognition. Unticking someone also removes their face found in that photo.

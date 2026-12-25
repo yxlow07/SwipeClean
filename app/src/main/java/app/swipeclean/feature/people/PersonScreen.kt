@@ -1,5 +1,6 @@
 package app.swipeclean.feature.people
 
+import com.composables.icons.lucide.UserPlus
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,10 @@ fun PersonScreen(
     onMove: (faces: List<Long>, to: Long?) -> Unit,
     onRemove: (faces: List<Long>) -> Unit,
     onCover: (face: Long) -> Unit,
+    /** Takes this person out of whole photos, tags and faces alike. */
+    onUntag: (photos: List<Long>) -> Unit,
+    onTag: (List<MediaItem>) -> Unit,
+    onTagPerson: (photos: List<Long>, person: Long) -> Unit,
     onBin: (List<MediaItem>) -> Unit,
     onUndo: () -> Unit,
     onBack: () -> Unit,
@@ -97,6 +102,19 @@ fun PersonScreen(
     fun facesOf(list: List<Entry>): List<Long> {
         val photos = list.mapTo(HashSet()) { it.photo.id }
         return if (faceMode) list.map { it.key } else person.faces.filter { it.mediaId in photos }.map { it.id }
+    }
+    // Photos where they are only tagged have no face to move or take away.
+    fun tagOnly(list: List<Entry>): List<Long> {
+        val withFace = person.faces.mapTo(HashSet()) { it.mediaId }
+        return list.map { it.photo.id }.filter { it !in withFace }
+    }
+    fun notThem(list: List<Entry>) {
+        if (faceMode) onRemove(facesOf(list)) else onUntag(list.map { it.photo.id })
+    }
+    var movingTags by remember { mutableStateOf(emptyList<Long>()) }
+    fun move(list: List<Entry>) {
+        movingTags = tagOnly(list)
+        moving = facesOf(list)
     }
     fun act(run: (List<Entry>) -> Unit) = {
         run(chosen)
@@ -153,9 +171,12 @@ fun PersonScreen(
                         val one = chosen.singleOrNull()
                         if (one != null) add(MenuAction("Open", Lucide.Maximize2) { onOpen(one.photo) })
                         if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.key } })
-                        add(MenuAction("Move to…", Lucide.Users) { moving = facesOf(chosen) })
-                        add(MenuAction("Not this person", Lucide.UserMinus, onClick = act { onRemove(facesOf(it)) }))
-                        if (one != null) {
+                        add(MenuAction("Move to…", Lucide.Users) { move(chosen) })
+                        add(MenuAction("Not this person", Lucide.UserMinus, onClick = act(::notThem)))
+                        add(MenuAction("Tag people", Lucide.UserPlus, onClick = act { list ->
+                            onTag(list.map { it.photo }.distinctBy { it.id })
+                        }))
+                        if (one != null && facesOf(listOf(one)).isNotEmpty()) {
                             add(MenuAction("Use as cover", Lucide.CircleUser, onClick = act { onCover(facesOf(it).first()) }))
                         }
                         add(MenuAction("Share", Lucide.Share2, onClick = act { list ->
@@ -173,8 +194,8 @@ fun PersonScreen(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
-                TextAction("Move to…", { moving = facesOf(chosen) }, filled = false)
-                TextAction("Not them", act { onRemove(facesOf(it)) }, filled = false)
+                TextAction("Move to…", { move(chosen) }, filled = false)
+                TextAction("Not them", act(::notThem), filled = false)
             }
             // The bin takes the whole photo, not only this face.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) { BinButton(bin) }
@@ -209,8 +230,15 @@ fun PersonScreen(
                 moving = null
                 selected = emptySet()
             },
-            onPick = { onMove(faces, it.id) },
-            onNew = { onMove(faces, null) },
+            onPick = {
+                if (faces.isNotEmpty()) onMove(faces, it.id)
+                if (movingTags.isNotEmpty()) {
+                    onTagPerson(movingTags, it.id)
+                    onUntag(movingTags)
+                }
+            },
+            // A new person needs a face to be known by.
+            onNew = if (movingTags.isEmpty()) ({ onMove(faces, null) }) else null,
         )
     }
 }

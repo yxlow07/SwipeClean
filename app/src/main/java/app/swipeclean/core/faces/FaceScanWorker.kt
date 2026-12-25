@@ -48,7 +48,8 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // With partial access, a photo that cannot be seen may still exist.
             if (app.photoAccess() == PhotoAccess.All) {
                 val present = (images + app.media.trashed()).mapTo(HashSet()) { it.id }
-                val gone = app.faces.dao.stamps().map { it.mediaId }.filter { it !in present }
+                val known = app.faces.dao.stamps().map { it.mediaId } + app.faces.dao.tags().map { it.mediaId }
+                val gone = known.distinct().filter { it !in present }
                 if (gone.isNotEmpty()) app.faces.forget(gone)
             }
             var shown = 0L

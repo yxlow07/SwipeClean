@@ -16,6 +16,7 @@ import app.swipeclean.core.faces.FaceDao
 import app.swipeclean.core.faces.FaceScan
 import app.swipeclean.core.faces.Person
 import app.swipeclean.core.faces.Rejection
+import app.swipeclean.core.faces.Tag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
@@ -76,12 +77,12 @@ interface FeaturesDao {
     suspend fun upsert(features: List<Features>)
 }
 
-// Version 2 adds the features table, version 3 the face tables. Never fall back to a destructive migration: it would
+// Version 2 adds the features table, version 3 the face tables, 4 the tags. Never fall back to a destructive migration: it would
 // erase the bin's records.
 @Database(
-    entities = [BinEntry::class, Features::class, Person::class, Face::class, Rejection::class, FaceScan::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [BinEntry::class, Features::class, Person::class, Face::class, Rejection::class, FaceScan::class, Tag::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bin(): BinDao

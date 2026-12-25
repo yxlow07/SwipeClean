@@ -1,5 +1,6 @@
 package app.swipeclean.feature.viewer
 
+import com.composables.icons.lucide.UserPlus
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -82,6 +83,9 @@ fun ViewerScreen(
     modifier: Modifier = Modifier,
     liked: Set<Long> = emptySet(),
     onLike: (MediaItem) -> Unit = {},
+    /** Who is in a photo, to show above it. */
+    namesOf: (MediaItem) -> String = { "" },
+    onTag: (MediaItem) -> Unit = {},
 ) {
     val current by rememberUpdatedState(photos)
     val pager = rememberPagerState(
@@ -107,6 +111,13 @@ fun ViewerScreen(
         Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).zIndex(1f).background(Theme.colors.background)) {
             IconAction(Lucide.ArrowLeft, "Back", onClose, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
             if (photo != null) {
+                Row(
+                    Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 96.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconAction(Lucide.UserPlus, "Tag people", { onTag(photo) })
+                    Text(namesOf(photo), style = Type.label, color = Theme.colors.muted, maxLines = 2)
+                }
                 Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (photo.id in liked || photo.bucketName == LIKED_ALBUM) {
                         UnstyledIcon(Lucide.Heart, contentDescription = "Liked", tint = Theme.colors.bin, modifier = Modifier.padding(end = 12.dp))

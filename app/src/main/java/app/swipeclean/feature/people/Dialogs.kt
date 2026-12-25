@@ -51,7 +51,7 @@ import com.composeunstyled.Text
 import java.io.File
 
 @Composable
-private fun Panel(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(controlShape).background(Theme.colors.surface).padding(16.dp),
@@ -144,7 +144,7 @@ fun NameEntry(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AsyncImage(
-                            model = crop(person.cover),
+                            model = person.picture(crop),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.width(40.dp).aspectRatio(1f).clip(CircleShape),
@@ -189,7 +189,7 @@ fun PersonPicker(
 private fun Face(person: PersonInfo, crop: (FaceRef) -> File, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
-            model = crop(person.cover),
+            model = person.picture(crop),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),

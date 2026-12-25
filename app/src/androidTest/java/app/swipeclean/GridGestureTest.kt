@@ -53,7 +53,7 @@ class GridGestureTest {
                     onBin = { list -> binned += list.map { it.id } },
                     onUndo = {},
                     onFindSimilar = {},
-                    onLike = { list -> liked += list.map { it.id } },
+                    onLike = { list -> liked += list.map { it.id } }, onTag = {},
                     status = null,
                     onBack = {},
                 )
