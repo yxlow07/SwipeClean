@@ -50,11 +50,18 @@ fun isFlat(grey: IntArray): Boolean {
 
 private const val FLAT_SHARE = 0.55
 
-/** Mean brightness difference between two equally sized grey images, 0 to 255. */
-fun difference(a: ByteArray, b: ByteArray): Float {
+/**
+ * Mean brightness difference between two equally sized grey images, 0 to 255. It stops once
+ * the mean is sure to pass [limit], and then returns something above it.
+ */
+fun difference(a: ByteArray, b: ByteArray, limit: Float = 255f): Float {
     if (a.size != b.size || a.isEmpty()) return 255f
+    val most = (limit * a.size).toInt()
     var total = 0
-    for (i in a.indices) total += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+    for (i in a.indices) {
+        total += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+        if (total > most) break
+    }
     return total.toFloat() / a.size
 }
 
