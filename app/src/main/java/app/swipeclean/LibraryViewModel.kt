@@ -76,6 +76,14 @@ private const val CHANGE_PAUSE_MILLIS = 300L
 private const val MOVE_LIMIT = 2000
 
 @OptIn(ExperimentalCoroutinesApi::class)
+/** What a comparison of photos is made from. */
+private data class Comparison(
+    val bucketId: Long?,
+    val photos: List<MediaItem>,
+    val features: Map<Long, Features>,
+    val complete: Boolean,
+)
+
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
     private val access = MutableStateFlow(application.photoAccess())
@@ -200,6 +208,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
      * Look-alikes in the open album, or in the whole library. Groups do not move while
      * photos are being compared, so a tap always lands on what was seen.
      */
+    private val compared = MutableStateFlow<Float?>(null)
+    /** How far the comparing of photos has got, from 0 to 1. Null when it is not running. */
+    val comparing: StateFlow<Float?> = compared
+
     val similar: StateFlow<SimilarGroups?> =
         combine(
             openBucket.filterNotNull(),
@@ -210,8 +222,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         ) { open, library, found, _ ->
             val photos = library.album(open.bucketId).filterNot { it.isVideo }
             val complete = photos.all { found[it.id]?.modifiedAt == it.modifiedAt || it.id in app.indexer.failed }
-            SimilarGroups(open.bucketId, groupSimilar(photos, found), complete)
+            Comparison(open.bucketId, photos, found, complete)
         }
+            // Comparing takes a while, so not again for news that changes nothing.
+            .distinctUntilChanged()
+            .map { (bucketId, photos, found, complete) ->
+                val groups = groupSimilar(photos, found) { compared.value = it }
+                compared.value = null
+                SimilarGroups(bucketId, groups, complete)
+            }
             .conflate()
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

@@ -406,31 +406,36 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             entry<SimilarKey> { key ->
                 val result by model.similar.collectAsStateWithLifecycle()
                 val progress by model.indexing.collectAsStateWithLifecycle()
+                val comparing by model.comparing.collectAsStateWithLifecycle()
                 LaunchedEffect(key.bucketId, library.items) {
                     model.open(key.bucketId)
                     if (!library.loading) model.index(key.bucketId)
                 }
                 val current = result?.takeIf { it.bucketId == key.bucketId }
-                BusyOverlay(
-                    busy = current?.complete != true || progress != null,
-                    label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" } ?: "Finding look-alikes",
-                    progress = progress?.let { it.done.toFloat() / it.total },
-                ) {
-                    Column(Modifier.fillMaxSize()) {
-                        SimilarScreen(
-                            title = "Similar",
-                            groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
-                            progress = progress,
-                            complete = result?.complete == true,
-                            canUndo = model.canUndo,
-                            onBin = model::binAll,
-                            onUndo = { model.undo() },
-                            modifier = Modifier.weight(1f),
-                            // From the bottom bar this is a top-level screen with no back arrow.
-                            onBack = if (key.bucketId == null) null else ::back,
-                        )
-                        if (key.bucketId == null) BottomBar(key, ::show)
-                    }
+                Column(Modifier.fillMaxSize()) {
+                    BusyOverlay(
+                        modifier = Modifier.weight(1f),
+                        busy = current?.complete != true || progress != null,
+                        label = progress?.let { "Looking at photos, ${it.done} of ${it.total}" }
+                            ?: comparing?.let { "Comparing photos, ${(it * 100).toInt()}%" } ?: "Finding look-alikes",
+                        progress = progress?.let { it.done.toFloat() / it.total } ?: comparing,
+                    ) {
+                        Column(Modifier.fillMaxSize()) {
+                            SimilarScreen(
+                                title = "Similar",
+                                groups = result?.takeIf { it.bucketId == key.bucketId }?.groups,
+                                progress = progress,
+                                complete = result?.complete == true,
+                                canUndo = model.canUndo,
+                                onBin = model::binAll,
+                                onUndo = { model.undo() },
+                                modifier = Modifier.weight(1f),
+                                // From the bottom bar this is a top-level screen with no back arrow.
+                                onBack = if (key.bucketId == null) null else ::back,
+                            )
+                        }
+                }
+                    if (key.bucketId == null) BottomBar(key, ::show)
                 }
             }
         },

@@ -75,3 +75,5 @@ Format: what happened, why, how to avoid it.
 
 - Told the user a cause for split people from reading code; the numbers showed it was the
   threshold. **Avoid:** measure on the device (totals only) before naming a cause.
+- Similar never finished on a large library: every photo was compared with every other, and the
+  test sets were too small to show it. **Avoid:** time anything pairwise at real library size.
