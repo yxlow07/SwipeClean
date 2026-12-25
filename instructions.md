@@ -70,3 +70,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - On Name faces, naming the first face names the whole group; a tapped face is named alone.
 - "Delete all" and "Restore all" in the bin ask first, with a button held for 3 seconds.
 - Search uses MobileCLIP (your choice). Plain words plus tagged people (any of them), dates and albums; picture contents and text in images.
+- Text in images: Latin script is enough.

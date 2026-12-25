@@ -74,4 +74,10 @@ The Schibsted Grotesk font is under the SIL Open Font License (`licenses/`).
 
 Settings, then Search, prepares photos for searching: what they show and the Latin-script text in them.
 It runs on the phone, in the background, and can be paused. The picture model is Apple's MobileCLIP-S2,
-licensed for research use only (`licenses/mobileclip.txt`). The search screen itself is still to come.
+licensed for research use only (`licenses/mobileclip.txt`).
+
+## Search
+
+Tap "Search photos" on Albums. Describe what is in a photo or the text written on it. Dates ("2025",
+"March", "last week") and album names turn into filters you can remove. Pick faces to show only
+photos with any of those people.

@@ -385,7 +385,7 @@ on normal photos, and the ends of tall screenshots stay findable (about 0.62 aga
 - [x] Milestone 1: model test.
 - [x] Milestone 2: index (database v5, picture and text passes, background job that takes turns
   with the face scan, Settings section to start and pause).
-- [ ] Milestone 3: search (query reading, tokenizer from `assets/search_merges.txt`, ranking,
-  screen, people chips). Vocabulary: 256 bytes, the same with `</w>`, one word per merge line,
-  then start and end tokens. Pad with id 0 to 77.
+- [x] Milestone 3: search. A field at the top of Albums; dates and album names become removable
+  chips, people are picked from a face row; text matches first, then pictures within 0.10 of the
+  best (at least 0.15). Videos are found by date, album and people only.
 - [ ] Milestone 4: phone run; check ARM results against desktop values; tune the cut-off.
