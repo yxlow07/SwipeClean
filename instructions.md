@@ -61,3 +61,4 @@ What the owner asked for. Update this file when an instruction is added or chang
   see. The smallest size is a visual slider in Settings.
 - New photos are matched against the people already found, without reshuffling them.
 - When asked to test on the phone, do that; do not add emulator rounds first.
+- Merge picker is a grid of faces; holding a face and dragging it onto another merges them, after asking.
