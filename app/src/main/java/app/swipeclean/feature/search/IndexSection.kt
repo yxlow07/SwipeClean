@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.search.IndexProgress
+import app.swipeclean.core.search.speed
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
@@ -60,5 +61,6 @@ private fun describe(state: IndexState): String {
 private fun describe(progress: IndexProgress): String {
     val total = progress.total ?: return "Waiting to start."
     val doing = if (progress.readingText) "Reading text" else "Looking at photos"
-    return "$doing: ${progress.done} of $total. You can leave the app."
+    val rate = progress.photosPerSecond?.let { " at ${speed(it)}" }.orEmpty()
+    return "$doing: ${progress.done} of $total$rate. You can leave the app."
 }

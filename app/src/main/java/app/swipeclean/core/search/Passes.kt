@@ -4,6 +4,7 @@ import app.swipeclean.core.data.Stamp
 import app.swipeclean.core.media.MediaItem
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.util.Locale
 
 private const val BATCH = 16
 
@@ -12,6 +13,12 @@ fun pending(photos: List<MediaItem>, known: List<Stamp>): List<MediaItem> {
     val done = known.associate { it.mediaId to it.modifiedAt }
     return photos.filter { !it.isVideo && done[it.id] != it.modifiedAt }
 }
+
+/** The speed of a pass so far, or null before there is anything to measure. */
+fun photosPerSecond(done: Int, elapsedMillis: Long): Float? =
+    if (done > 0 && elapsedMillis > 0) done * 1000f / elapsedMillis else null
+
+fun speed(photosPerSecond: Float): String = String.format(Locale.US, "%.1f photos/s", photosPerSecond)
 
 /** Works through [todo], saving as it goes, so a stopped run loses one batch at most. */
 suspend fun <T> inBatches(
