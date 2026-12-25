@@ -1,6 +1,11 @@
 package app.swipeclean.feature.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,9 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -116,22 +118,50 @@ fun PersonPicker(
         if (onNew != null) {
             TextAction("New person", { onNew(); onDismiss() }, filled = false)
         }
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.heightIn(max = 420.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             items(people, key = { it.id }) { person ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(person); onDismiss() }.padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AsyncImage(
-                        model = crop(person.cover),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(48.dp).clip(CircleShape),
-                    )
-                    Text(person.label, style = Type.body, maxLines = 1)
-                }
+                Face(person, crop, Modifier.clickable { onPick(person); onDismiss() })
             }
+        }
+    }
+}
+
+/** A person's face with their name under it. */
+@Composable
+private fun Face(person: PersonInfo, crop: (FaceRef) -> File, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        AsyncImage(
+            model = crop(person.cover),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),
+        )
+        Text(person.label, style = Type.label, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Asks before two people dragged together become one, as that is not easily taken apart. */
+@Composable
+fun MergeDialog(
+    from: PersonInfo,
+    into: PersonInfo,
+    crop: (FaceRef) -> File,
+    onDismiss: () -> Unit,
+    onMerge: () -> Unit,
+) {
+    Panel("Merge these two?", onDismiss) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
+            Face(from, crop, Modifier.width(96.dp))
+            Face(into, crop, Modifier.width(96.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            TextAction("Cancel", onDismiss, filled = false)
+            TextAction("Merge", { onMerge(); onDismiss() })
         }
     }
 }

@@ -1,8 +1,27 @@
 package app.swipeclean.feature.people
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import app.swipeclean.feature.grid.selectByDrag
+import androidx.compose.ui.unit.toIntRect
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +86,7 @@ import com.composeunstyled.UnstyledIcon
 import java.io.File
 
 private val PEOPLE_COLUMNS = 2..5
+private val GHOST = 88.dp
 
 /** Chooses which albums to look for faces in. */
 @Composable
@@ -139,7 +159,16 @@ fun PeopleScreen(
     val count by rememberUpdatedState(columns)
     var othersOpen by rememberSaveable { mutableStateOf(false) }
     var hiddenOpen by rememberSaveable { mutableStateOf(false) }
-    var menuFor by remember { mutableStateOf<Long?>(null) }
+    var menu by remember { mutableStateOf<Pair<Long, IntOffset>?>(null) }
+    var dropped by remember { mutableStateOf<Pair<PersonInfo, PersonInfo>?>(null) }
+    // The person held, where the finger is, and whether it has left their tile.
+    var held by remember { mutableStateOf<Long?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var moved by remember { mutableStateOf(false) }
+    var scrollSpeed by remember { mutableFloatStateOf(0f) }
+    val grid = rememberLazyGridState()
+    val edge = with(LocalDensity.current) { 64.dp.toPx() }
+    val ghostPx = with(LocalDensity.current) { GHOST.toPx() }
     var renaming by remember { mutableStateOf<PersonInfo?>(null) }
     var merging by remember { mutableStateOf<PersonInfo?>(null) }
     val haptics = LocalHapticFeedback.current
@@ -147,39 +176,47 @@ fun PeopleScreen(
     val all = people.orEmpty()
     val (hidden, visible) = all.partition { it.person.hidden }
     val (listed, others) = visible.partition { it.listed }
+    // The gesture handlers live as long as the grid, so they read through this.
+    val everyone by rememberUpdatedState(all)
+    val open by rememberUpdatedState(onOpen)
+
+    /** Whose tile is under [point]. Section titles have text for keys, so they are passed over. */
+    fun personAt(point: Offset): PersonInfo? {
+        val target = point.round() + IntOffset(0, grid.layoutInfo.viewportStartOffset)
+        val id = grid.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.size.toIntRect().contains(target - it.offset) }?.key
+        return everyone.firstOrNull { it.id == id }
+    }
+    val over = if (held != null && moved) personAt(finger)?.takeIf { it.id != held } else null
+
+    // Holding someone near the top or bottom scrolls, to reach a person further away.
+    LaunchedEffect(scrollSpeed) {
+        while (scrollSpeed != 0f) {
+            grid.scrollBy(scrollSpeed)
+            delay(16)
+        }
+    }
 
     @Composable
     fun Tile(person: PersonInfo) {
         Column(
-            Modifier.combinedClickable(
-                onLongClickLabel = "Person actions",
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menuFor = person.id
-                },
-                onClick = { onOpen(person) },
-            ),
+            // Touch is handled by the grid; this is for screen readers.
+            Modifier.semantics(mergeDescendants = true) {
+                onClick("Open") { onOpen(person); true }
+                onLongClick("Person actions") { menu = person.id to IntOffset.Zero; true }
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AsyncImage(
                 model = crop(person.cover),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface)
+                    .border(3.dp, if (over?.id == person.id) Theme.colors.accent else Color.Transparent, CircleShape)
+                    .alpha(if (held == person.id && moved) 0.35f else 1f),
             )
             Text(person.label, style = Type.body, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
             Text(photoCount(person.photos.size), style = Type.label, color = Theme.colors.muted, maxLines = 1)
-            if (menuFor == person.id) {
-                ContextMenu(
-                    listOf(
-                        MenuAction("Rename", Lucide.Pencil) { renaming = person },
-                        MenuAction("Merge with…", Lucide.Merge) { merging = person },
-                        if (person.person.hidden) MenuAction("Show again", Lucide.Eye) { onHide(person.id, false) }
-                        else MenuAction("Hide", Lucide.EyeOff) { onHide(person.id, true) },
-                    ),
-                    onDismiss = { menuFor = null },
-                )
-            }
         }
     }
 
@@ -194,10 +231,47 @@ fun PeopleScreen(
                 Modifier.weight(1f),
             )
         } else {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
-                modifier = Modifier.weight(1f).fillMaxWidth()
-                    .pinchColumns { step -> columns = (count + step).coerceIn(PEOPLE_COLUMNS) },
+                state = grid,
+                modifier = Modifier.fillMaxSize()
+                    .testTag("people")
+                    .pinchColumns { step -> columns = (count + step).coerceIn(PEOPLE_COLUMNS) }
+                    .selectByDrag(
+                        onTap = { point -> personAt(point)?.let(open) },
+                        onStart = { point ->
+                            personAt(point)?.let {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                held = it.id
+                                finger = point
+                                moved = false
+                            }
+                        },
+                        onDrag = { point ->
+                            if (held != null) {
+                                finger = point
+                                if (personAt(point)?.id != held) moved = true
+                                val height = grid.layoutInfo.viewportSize.height
+                                scrollSpeed = when {
+                                    point.y < edge -> -(edge - point.y) / 4
+                                    point.y > height - edge -> (point.y - height + edge) / 4
+                                    else -> 0f
+                                }
+                            }
+                        },
+                        onEnd = {
+                            val from = everyone.firstOrNull { it.id == held }
+                            if (from != null) {
+                                val into = personAt(finger)?.takeIf { it.id != from.id }
+                                // Held and let go where it was: show what can be done.
+                                if (!moved) menu = from.id to finger.round()
+                                else if (into != null) dropped = from to into
+                            }
+                            held = null
+                            scrollSpeed = 0f
+                        },
+                    ),
                 contentPadding = PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -219,6 +293,34 @@ fun PeopleScreen(
                 section("others", others, othersOpen) { othersOpen = !othersOpen }
                 section("hidden people", hidden, hiddenOpen) { hiddenOpen = !hiddenOpen }
             }
+            all.firstOrNull { it.id == held }?.takeIf { moved }?.let { person ->
+                AsyncImage(
+                    model = crop(person.cover),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        // Above the finger, so the face under it can be seen.
+                        .offset { IntOffset((finger.x - ghostPx / 2).roundToInt(), (finger.y - ghostPx).roundToInt()) }
+                        .size(GHOST)
+                        .clip(CircleShape)
+                        .border(2.dp, Theme.colors.accent, CircleShape),
+                )
+            }
+            menu?.let { (id, at) ->
+                all.firstOrNull { it.id == id }?.let { person ->
+                    ContextMenu(
+                        listOf(
+                            MenuAction("Rename", Lucide.Pencil) { renaming = person },
+                            MenuAction("Merge with…", Lucide.Merge) { merging = person },
+                            if (person.person.hidden) MenuAction("Show again", Lucide.Eye) { onHide(person.id, false) }
+                            else MenuAction("Hide", Lucide.EyeOff) { onHide(person.id, true) },
+                        ),
+                        onDismiss = { menu = null },
+                        at = at,
+                    )
+                }
+            }
+            }
         }
     }
 
@@ -230,6 +332,9 @@ fun PeopleScreen(
             onName = { onRename(person.id, it) },
             onMerge = { onMerge(person.id, it.id) },
         )
+    }
+    dropped?.let { (from, into) ->
+        MergeDialog(from, into, crop, onDismiss = { dropped = null }, onMerge = { onMerge(from.id, into.id) })
     }
     merging?.let { person ->
         PersonPicker(
