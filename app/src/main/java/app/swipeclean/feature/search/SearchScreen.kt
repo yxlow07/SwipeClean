@@ -62,7 +62,7 @@ private const val SUGGESTED = 20
 @Composable
 fun SearchBar(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(controlShape).background(Theme.colors.surface)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(controlShape).background(Theme.colors.control)
             .clickable(onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -156,7 +156,7 @@ private fun Header(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Lucide.ArrowLeft, "Back", onBack)
             Row(
-                Modifier.weight(1f).clip(controlShape).background(Theme.colors.surface).heightIn(min = 48.dp).padding(start = 12.dp),
+                Modifier.weight(1f).clip(controlShape).background(Theme.colors.control).heightIn(min = 48.dp).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
@@ -234,7 +234,7 @@ private fun Header(
 @Composable
 private fun Chip(label: String, picture: Any?, onRemove: () -> Unit) {
     Row(
-        Modifier.clip(controlShape).background(Theme.colors.surface).clickable(onClickLabel = "Remove", onClick = onRemove)
+        Modifier.clip(controlShape).background(Theme.colors.control).clickable(onClickLabel = "Remove", onClick = onRemove)
             .heightIn(min = 36.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

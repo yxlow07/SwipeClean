@@ -33,7 +33,13 @@ data class Tokens(
     val onAccent: Color,
     val bin: Color,
     val keep: Color,
-)
+) {
+    /**
+     * The fill of anything you can tap or type in. A tint of the text colour, so it stands out
+     * from the page and from panels in every theme, where [surface] barely does in the dark.
+     */
+    val control: Color get() = text.copy(alpha = if (dark) 0.14f else 0.08f)
+}
 
 private val light = Tokens(
     dark = false,

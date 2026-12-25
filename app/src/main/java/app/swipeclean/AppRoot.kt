@@ -65,13 +65,10 @@ import app.swipeclean.feature.similar.SimilarScreen
 import app.swipeclean.feature.viewer.ViewerScreen
 import app.swipeclean.ui.component.BusyOverlay
 import app.swipeclean.ui.component.Choice
-import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Settings
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -207,9 +204,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
         entryProvider = entryProvider {
             entry<AlbumsKey> {
                 Column(Modifier.fillMaxSize()) {
-                    TopBar("Albums") {
-                        IconAction(Lucide.Settings, "Settings", { backStack.add(SettingsKey) })
-                    }
+                    TopBar("Albums")
                     if (access == PhotoAccess.Selected) SelectedOnlyNotice(model::refreshAccess)
                     SearchBar({
                         search.clear()
@@ -235,25 +230,28 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
             }
             entry<SettingsKey> {
                 val silent by model.canManageMedia.collectAsStateWithLifecycle()
-                SettingsScreen(
-                    settings,
-                    silent,
-                    model::wouldExpire,
-                    onChange = model::update,
-                    onResetPeople = faces::reset,
-                    onBack = ::back,
-                    search = {
-                        val indexing by index.state.collectAsStateWithLifecycle()
-                        IndexSection(
-                            indexing,
-                            onStart = {
-                                if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                index.start()
-                            },
-                            onPause = index::pause,
-                        )
-                    },
-                )
+                Column(Modifier.fillMaxSize()) {
+                    SettingsScreen(
+                        settings,
+                        silent,
+                        model::wouldExpire,
+                        onChange = model::update,
+                        onResetPeople = faces::reset,
+                        modifier = Modifier.weight(1f),
+                        search = {
+                            val indexing by index.state.collectAsStateWithLifecycle()
+                            IndexSection(
+                                indexing,
+                                onStart = {
+                                    if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    index.start()
+                                },
+                                onPause = index::pause,
+                            )
+                        },
+                    )
+                    BottomBar(SettingsKey, ::show)
+                }
             }
             entry<BinKey> {
                 val photos by model.bin.collectAsStateWithLifecycle()
@@ -548,11 +546,15 @@ private fun openAlbum(model: LibraryViewModel, bucketId: Long): List<MediaItem>?
 private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Choice("Albums", current == AlbumsKey) { onSelect(AlbumsKey) }
-        Choice("Similar", current is SimilarKey) { onSelect(SimilarKey(null)) }
-        Choice("People", current == PeopleKey) { onSelect(PeopleKey) }
-        Choice("Bin", current == BinKey) { onSelect(BinKey) }
+        @Composable
+        fun Tab(label: String, selected: Boolean, key: NavKey) =
+            Choice(label, selected, Modifier.weight(1f), padding = 2.dp) { onSelect(key) }
+        Tab("Albums", current == AlbumsKey, AlbumsKey)
+        Tab("Similar", current is SimilarKey, SimilarKey(null))
+        Tab("People", current == PeopleKey, PeopleKey)
+        Tab("Bin", current == BinKey, BinKey)
+        Tab("Settings", current == SettingsKey, SettingsKey)
     }
 }
