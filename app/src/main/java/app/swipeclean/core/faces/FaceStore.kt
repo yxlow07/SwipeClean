@@ -109,6 +109,19 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         }
     }
 
+    /** These faces only are whoever has this name, who is made if nobody does. */
+    suspend fun nameFaces(faceIds: List<Long>, name: String) = editing {
+        val wanted = name.trim()
+        if (wanted.isEmpty() || faceIds.isEmpty()) return@editing
+        val target = dao.people().firstOrNull { it.name.equals(wanted, ignoreCase = true) }?.id
+            ?: dao.insert(Person(name = wanted))
+        dao.lock(listOf(target))
+        faceIds.chunked(CHUNK).forEach {
+            dao.assign(it, target, byHand = true)
+            dao.unreject(it, target)
+        }
+    }
+
     /** "Not this person": they go to someone of their own, and are never put back. */
     suspend fun remove(faceIds: List<Long>, from: Long) = editing { takeAway(faceIds, from) }
 

@@ -47,6 +47,8 @@ fun <T> SelectableGrid(
     onOpen: (T) -> Unit,
     onHold: (at: IntOffset, fresh: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Width to height of each tile. */
+    ratio: Float = 1f,
     tile: @Composable (item: T, selected: Boolean, modifier: Modifier) -> Unit,
 ) {
     // The gesture handlers live as long as the grid, so they read through these.
@@ -138,7 +140,7 @@ fun <T> SelectableGrid(
                 id in selected,
                 Modifier
                     .animateItem()
-                    .aspectRatio(1f)
+                    .aspectRatio(ratio)
                     // Touch is handled by the grid; this is for screen readers.
                     .semantics {
                         onClick("Open") { open(item); true }

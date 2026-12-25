@@ -1,5 +1,11 @@
 package app.swipeclean.feature.grid
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import app.swipeclean.ui.theme.Theme
+import app.swipeclean.ui.theme.Type
+import com.composeunstyled.Text
 import com.composables.icons.lucide.UserPlus
 import androidx.activity.compose.BackHandler
 import com.composables.icons.lucide.Trash2
@@ -7,7 +13,6 @@ import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Maximize2
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Heart
-import com.composables.icons.lucide.Check
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.ContextMenu
@@ -44,6 +49,9 @@ import app.swipeclean.ui.component.TopBar
 
 val GRID_COLUMNS = 2..7
 
+/** Width to height of a tile with a line of names under its photo. */
+private const val CAPTIONED_RATIO = 0.82f
+
 @Composable
 fun GridScreen(
     title: String,
@@ -62,6 +70,8 @@ fun GridScreen(
     onTag: (List<MediaItem>) -> Unit,
     /** Set while photos are still being looked at. */
     status: String?,
+    /** Who is in each photo, shown under it. Null unless sorted by person. */
+    captions: Map<Long, String>? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -74,9 +84,12 @@ fun GridScreen(
 
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     val selecting = selected.isNotEmpty()
-    BackHandler(selecting) { selected = emptySet() }
-    // Where the menu is open, and whether the hold that opened it started the selection.
-    var menu by remember { mutableStateOf<Pair<IntOffset, Boolean>?>(null) }
+    // Where the menu is open.
+    var menu by remember { mutableStateOf<IntOffset?>(null) }
+    BackHandler(selecting) {
+        selected = emptySet()
+        menu = null
+    }
     val context = LocalContext.current
 
     Column(modifier) {
@@ -105,17 +118,27 @@ fun GridScreen(
                 selected = selected,
                 onSelected = { selected = it },
                 onOpen = onOpen,
-                onHold = { at, fresh -> menu = at to fresh },
+                onHold = { at, _ -> menu = at },
+                ratio = if (captions == null) 1f else CAPTIONED_RATIO,
             ) { photo, chosen, tileModifier ->
-                PhotoTile(photo, onClick = null, selected = chosen, modifier = tileModifier)
-            }
-            menu?.let { (at, fresh) ->
-                val chosen = photos.filter { it.id in selected }
-                // Opened by this hold alone: closing the menu puts things back.
-                fun close() {
-                    menu = null
-                    if (fresh) selected = emptySet()
+                if (captions == null) {
+                    PhotoTile(photo, onClick = null, selected = chosen, modifier = tileModifier)
+                } else {
+                    Column(tileModifier) {
+                        PhotoTile(photo, onClick = null, selected = chosen, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                        Text(
+                            captions[photo.id].orEmpty(),
+                            style = Type.label.copy(fontSize = 11.sp),
+                            color = Theme.colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
+            }
+            menu?.takeIf { selecting }?.let { at ->
+                val chosen = photos.filter { it.id in selected }
                 fun act(run: (List<MediaItem>) -> Unit) = {
                     run(chosen)
                     selected = emptySet()
@@ -123,14 +146,15 @@ fun GridScreen(
                 ContextMenu(
                     buildList {
                         if (chosen.size == 1) add(MenuAction("Open", Lucide.Maximize2) { onOpen(chosen.single()) })
-                        if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.id } })
                         add(MenuAction("Like", Lucide.Heart, onClick = act(onLike)))
                         add(MenuAction("Tag people", Lucide.UserPlus, onClick = act(onTag)))
                         add(MenuAction("Share", Lucide.Share2, onClick = act { context.share(it) }))
                         add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = act(onBin)))
                     },
-                    onDismiss = ::close,
+                    // The photos stay selected, so that tapping another adds it.
+                    onDismiss = { menu = null },
                     at = at,
+                    modal = false,
                 )
             }
         }

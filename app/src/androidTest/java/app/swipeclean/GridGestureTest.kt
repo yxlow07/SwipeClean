@@ -106,6 +106,19 @@ class GridGestureTest {
     }
 
     @Test
+    fun tappingAnotherPhotoAfterAHoldAddsIt() {
+        show()
+        grid.performTouchInput {
+            down(cell(width, 1, 0))
+            advanceEventTime(1000)
+            up()
+        }
+        compose.onNodeWithText("Like").assertExists()
+        grid.performTouchInput { click(cell(width, 0, 0)) }
+        compose.onNodeWithText("2 selected").assertExists()
+    }
+
+    @Test
     fun pinchChangesTheColumns() {
         show()
         grid.performTouchInput {

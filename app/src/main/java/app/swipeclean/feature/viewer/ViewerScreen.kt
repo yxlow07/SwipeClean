@@ -1,5 +1,10 @@
 package app.swipeclean.feature.viewer
 
+import app.swipeclean.ui.component.ContextMenu
+import app.swipeclean.ui.component.MenuAction
+import app.swipeclean.ui.component.share
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserPlus
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
@@ -95,6 +100,9 @@ fun ViewerScreen(
     var muted by remember { mutableStateOf(true) }
     // Set after undo, so the restored photo is shown once it is back in the list.
     var focus by remember { mutableLongStateOf(-1L) }
+    // The photo whose options are showing.
+    var options by remember { mutableStateOf<MediaItem?>(null) }
+    val context = LocalContext.current
 
     LaunchedEffect(photos, focus) {
         val index = photos.indexOfFirst { it.id == focus }
@@ -147,13 +155,26 @@ fun ViewerScreen(
                         onBin = { onBin(item) },
                         liked = item.id in liked || item.bucketName == LIKED_ALBUM,
                         onLike = { onLike(item) },
-                        onDown = onClose,
+                        onDown = { options = item },
                         // Only the page in view plays.
                         playing = page == pager.settledPage,
                         muted = muted,
                         onMuted = { muted = it },
                     )
                 }
+            }
+            options?.let { item ->
+                val isLiked = item.id in liked || item.bucketName == LIKED_ALBUM
+                ContextMenu(
+                    buildList {
+                        add(MenuAction("Tag people", Lucide.UserPlus) { onTag(item) })
+                        if (!isLiked) add(MenuAction("Like", Lucide.Heart) { onLike(item) })
+                        add(MenuAction("Share", Lucide.Share2) { context.share(listOf(item)) })
+                        add(MenuAction("Move to bin", Lucide.Trash2, destructive = true) { onBin(item) })
+                        add(MenuAction("Back to album", Lucide.ArrowLeft, onClick = onClose))
+                    },
+                    onDismiss = { options = null },
+                )
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
@@ -228,7 +249,10 @@ private fun SwipeablePhoto(
                                 animate(offset, -height, animationSpec = tween(180)) { value, _ -> offset = value }
                                 onBin()
                             }
-                            down -> onDown()
+                            down -> {
+                                onDown()
+                                animate(offset, 0f) { value, _ -> offset = value }
+                            }
                             else -> animate(offset, 0f) { value, _ -> offset = value }
                         }
                     },

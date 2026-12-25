@@ -51,7 +51,13 @@ data class MenuAction(
  * over its middle when [at] is null, and stays on screen.
  */
 @Composable
-fun ContextMenu(actions: List<MenuAction>, onDismiss: () -> Unit, at: IntOffset? = null) {
+fun ContextMenu(
+    actions: List<MenuAction>,
+    onDismiss: () -> Unit,
+    at: IntOffset? = null,
+    /** When false, a tap outside closes the menu and also reaches what is under it. */
+    modal: Boolean = true,
+) {
     val position = remember(at) {
         object : PopupPositionProvider {
             override fun calculatePosition(
@@ -60,7 +66,8 @@ fun ContextMenu(actions: List<MenuAction>, onDismiss: () -> Unit, at: IntOffset?
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
             ): IntOffset {
-                val point = if (at != null) anchorBounds.topLeft + at else anchorBounds.center
+                val point = if (at != null) anchorBounds.topLeft + at
+                else anchorBounds.center - IntOffset(popupContentSize.width / 2, popupContentSize.height / 2)
                 return IntOffset(
                     point.x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
                     point.y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
@@ -68,7 +75,7 @@ fun ContextMenu(actions: List<MenuAction>, onDismiss: () -> Unit, at: IntOffset?
             }
         }
     }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = modal)) {
         var confirming by remember { mutableStateOf<String?>(null) }
         Column(
             Modifier

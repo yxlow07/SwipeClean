@@ -1,5 +1,13 @@
 package app.swipeclean.feature.people
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,9 +40,6 @@ import com.composeunstyled.Text
 import coil3.compose.AsyncImage
 import java.io.File
 
-/** How many more faces of the person are shown beside the main one, to tell who it is. */
-private const val MORE_FACES = 3
-
 /** Goes through the people without a name, one at a time, those with most photos first. */
 @Composable
 fun NamingScreen(
@@ -42,6 +47,8 @@ fun NamingScreen(
     crop: (FaceRef) -> File,
     onRename: (Long, String) -> Unit,
     onMerge: (from: Long, into: Long) -> Unit,
+    /** Names some faces of a group and leaves the rest. */
+    onNameFaces: (faces: List<Long>, name: String) -> Unit,
     onHide: (Long) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -78,20 +85,41 @@ fun NamingScreen(
         val others = people.filter { it.id != person.id }
         val name = value.text.trim()
         val same = others.named(name)
+        // Faces tapped to be named on their own. None means the whole group.
+        var only by remember(person.id) { mutableStateOf(emptySet<Long>()) }
         fun save() {
-            if (same != null) onMerge(person.id, same.id) else if (name.isNotEmpty()) onRename(person.id, name)
+            if (only.isEmpty()) {
+                if (same != null) onMerge(person.id, same.id) else if (name.isNotEmpty()) onRename(person.id, name)
+            } else if (name.isNotEmpty()) {
+                onNameFaces(only.toList(), name)
+                only = emptySet()
+                value = TextFieldValue()
+            }
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Portrait(person.picture(crop), Modifier.width(128.dp))
-            person.faces.filter { it.id != person.cover?.id }.sortedByDescending { it.score }.take(MORE_FACES)
-                .forEach { Portrait(crop(it), Modifier.weight(1f, fill = false).width(56.dp)) }
+            // The first stands for everyone here; the others can be picked out one by one.
+            item {
+                Portrait(person.picture(crop), only.isEmpty(), Modifier.width(112.dp).clickable { only = emptySet() })
+            }
+            items(person.faces.filter { it.id != person.cover?.id }.sortedByDescending { it.score }, key = { it.id }) { face ->
+                Portrait(
+                    crop(face),
+                    face.id in only,
+                    Modifier.width(76.dp).testTag("face ${face.id}")
+                        .toggleable(face.id in only) { on -> only = if (on) only + face.id else only - face.id },
+                )
+            }
         }
-        Text(photoCount(person.photos.size), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(
+            if (only.isEmpty()) "Naming all ${photoCount(person.photos.size)}. Tap a face to name only that one."
+            else "Naming only the ${only.size} you tapped.",
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
         NameEntry(
             value,
             { value = it },
@@ -100,24 +128,25 @@ fun NamingScreen(
             ::save,
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
         )
-        if (same != null) Text("Saving adds these photos to ${same.label}.", Modifier.padding(horizontal = 16.dp))
+        if (same != null && only.isEmpty()) Text("Saving adds these photos to ${same.label}.", Modifier.padding(horizontal = 16.dp))
         Row(
             Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextAction("Hide", { onHide(person.id) }, filled = false)
             TextAction("Skip", { skipped += person.id }, filled = false)
-            TextAction(if (same != null) "Merge" else "Save", ::save)
+            TextAction(if (same != null && only.isEmpty()) "Merge" else "Save", ::save)
         }
     }
 }
 
 @Composable
-private fun Portrait(picture: Any, modifier: Modifier) {
+private fun Portrait(picture: Any, chosen: Boolean, modifier: Modifier) {
     AsyncImage(
         model = picture,
         contentDescription = "Face",
         contentScale = ContentScale.Crop,
-        modifier = modifier.aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface),
+        modifier = modifier.aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface)
+            .border(3.dp, if (chosen) Theme.colors.accent else Color.Transparent, CircleShape),
     )
 }

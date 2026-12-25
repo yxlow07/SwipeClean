@@ -1,7 +1,7 @@
 package app.swipeclean.core.media
 
 enum class SortOrder(val label: String) {
-    Newest("Newest"), Oldest("Oldest"), Largest("Largest"), Similar("Similar"), Blurriest("Blurriest");
+    Newest("Newest"), Oldest("Oldest"), Largest("Largest"), Similar("Similar"), Blurriest("Blurriest"), Person("People");
 
     /** These need the photos to have been looked at first. */
     val needsFeatures get() = this == Similar || this == Blurriest
@@ -30,7 +30,7 @@ fun List<MediaItem>.sorted(order: SortOrder): List<MediaItem> = when (order) {
     SortOrder.Newest -> sortedByDescending { it.takenAt }
     SortOrder.Oldest -> sortedBy { it.takenAt }
     SortOrder.Largest -> sortedByDescending { it.sizeBytes }
-    SortOrder.Similar, SortOrder.Blurriest -> sortedByDescending { it.takenAt }
+    SortOrder.Similar, SortOrder.Blurriest, SortOrder.Person -> sortedByDescending { it.takenAt }
 }
 
 /** "1.2 GB", "340 MB", "12 KB". */
@@ -54,3 +54,10 @@ fun itemCount(count: Int, hasVideo: Boolean): String = when {
     count == 1 -> "1 item"
     else -> "$count items"
 }
+
+/** Photos of the same people together, in order of their names; those with nobody named last. */
+fun List<MediaItem>.byPerson(names: Map<Long, String>): List<MediaItem> = sortedWith(
+    compareBy<MediaItem> { names[it.id] == null }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { names[it.id].orEmpty() }
+        .thenByDescending { it.takenAt },
+)

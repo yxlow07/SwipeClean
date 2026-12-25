@@ -64,3 +64,7 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Merge picker is a grid of faces; holding a face and dragging it onto another merges them, after asking.
 - People has a "Name faces" page for naming unnamed faces one at a time; name suggestions scroll.
 - Photos can be tagged with people, several at once, from the viewer or a hold menu. "Name faces" covers Others too.
+- Swipe down on a photo shows its options (this replaces going straight back to the album).
+- A hold selects; tapping more photos adds them.
+- Albums can be sorted by People, with names in small grey text under each photo.
+- On Name faces, naming the first face names the whole group; a tapped face is named alone.

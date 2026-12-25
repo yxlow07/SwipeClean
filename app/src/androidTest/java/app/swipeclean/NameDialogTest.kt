@@ -1,5 +1,6 @@
 package app.swipeclean
 
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,6 +32,7 @@ class NameDialogTest {
     @Test
     fun theNamingPageShowsUnnamedPeopleAndEveryName() {
         var renamed: Pair<Long, String>? = null
+        var single: Pair<List<Long>, String>? = null
         val unnamed = PersonInfo(
             Person(99, number = 1),
             List(3) { FaceRef(100L + it, 100L + it, 99, 1f, 0.2f, "none.jpg") },
@@ -43,6 +45,7 @@ class NameDialogTest {
                     crop = { File(it.crop) },
                     onRename = { id, name -> renamed = id to name },
                     onMerge = { _, _ -> },
+                    onNameFaces = { faces, name -> single = faces to name },
                     onHide = {},
                     onBack = {},
                 )
@@ -54,6 +57,12 @@ class NameDialogTest {
         compose.onNodeWithTag("name").performTextInput("Zed")
         compose.onNodeWithText("Save").performClick()
         assertEquals(99L to "Zed", renamed)
+
+        // Picking out one face names that one alone.
+        compose.onNodeWithTag("face 101").performClick()
+        compose.onNodeWithTag("name").performTextReplacement("Kim")
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(listOf(101L) to "Kim", single)
     }
 
     @Test

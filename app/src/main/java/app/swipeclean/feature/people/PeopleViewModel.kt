@@ -134,6 +134,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     fun tagName(photos: List<Long>, name: String) = edit { store.tagName(photos, name) }
     fun untag(photos: List<Long>, person: Long) = edit { store.untag(photos, person) }
 
+    fun nameFaces(faces: List<Long>, name: String) = edit { store.nameFaces(faces, name) }
     fun rename(person: Long, name: String) = edit { store.rename(person, name) }
     fun merge(from: Long, into: Long) = edit { store.merge(from, into) }
     fun move(faces: List<Long>, to: Long?) = edit { store.move(faces, to) }
