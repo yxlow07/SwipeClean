@@ -210,7 +210,10 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         }
     }
 
-    /** "Not this person": they go to someone of their own, and are never put back. */
+    /**
+     * "Not this person": they go to an unnamed face of their own, which stays for you to name
+     * or hide. They are never put back.
+     */
     suspend fun remove(faceIds: List<Long>, from: Long): Removed? {
         var removed: Removed? = null
         editing {
@@ -226,8 +229,9 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     private suspend fun takeAway(faceIds: List<Long>, from: Long): Long {
         dao.lock(listOf(from))
         dao.reject(faceIds.map { Rejection(it, from) })
-        val other = dao.insert(Person())
-        faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = false) }
+        // Numbered, so it is listed, and set by hand, so grouping leaves it where it is.
+        val other = dao.insert(Person(number = nextNumber()))
+        faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = true) }
         return other
     }
 

@@ -57,6 +57,7 @@ import app.swipeclean.feature.people.PeopleScreen
 import app.swipeclean.feature.people.PeopleViewModel
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.TagDialog
+import app.swipeclean.feature.people.label
 import app.swipeclean.feature.permission.PermissionScreen
 import app.swipeclean.feature.permission.SelectedOnlyNotice
 import app.swipeclean.feature.search.IndexSection
@@ -407,7 +408,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             onMove = faces::move,
                             onUntag = { faces.untag(it, person.id) },
                             onTag = ::tag,
-                            onTagPerson = faces::tag,
+                            onMoveTags = { photos, to -> faces.moveTags(photos, person.id, to) },
                             onRemove = { faces.remove(it, person.id) },
                             onCover = { faces.setCover(person.id, it) },
                             onBin = model::binAll,
@@ -537,10 +538,10 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
         // Above every screen: taking out someone's last photo leaves their page.
         removed?.let { removal ->
             UndoBar(
-                "Removed from ${removal.person.name ?: "this face group"}",
+                "Removed from ${removal.person.label}",
                 of = removal,
                 onUndo = faces::undoRemoval,
-                onTimeout = faces::hideRemoved,
+                onTimeout = faces::forgetRemovals,
                 // Clear of the tabs and the bin button.
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
             )

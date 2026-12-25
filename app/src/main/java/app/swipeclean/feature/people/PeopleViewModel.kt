@@ -33,10 +33,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
+val Person.label: String get() = name ?: number?.let { "Face $it" } ?: "Unnamed"
+
 /** One person with those of their faces whose photos can be shown. */
 data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: List<MediaItem>) {
     val id: Long get() = person.id
-    val label: String get() = person.name ?: person.number?.let { "Face $it" } ?: "Unnamed"
+    val label: String get() = person.label
     /** Listed on the People page; the rest wait under "Others". */
     val listed: Boolean get() = person.favourite || person.name != null || person.number != null
     /** Null for someone you only tagged, with no face found. */
@@ -176,6 +178,12 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun tag(photos: List<Long>, person: Long) = edit { store.tag(photos, person) }
     fun tagName(photos: List<Long>, name: String) = edit { store.tagName(photos, name) }
+    /** For someone only tagged: the tags go to [to]. Not a removal, so nothing to undo. */
+    fun moveTags(photos: List<Long>, from: Long, to: Long) = edit {
+        store.tag(photos, to)
+        store.untag(photos, from)
+    }
+
     fun untag(photos: List<Long>, person: Long) = edit { keep(store.untag(photos, person)) }
 
     fun nameFaces(faces: List<Long>, name: String) = edit { store.nameFaces(faces, name) }
@@ -196,18 +204,16 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         justRemoved.value = removed
     }
 
+    /** Takes back the latest removal; the bar then offers the one before. */
     fun undoRemoval() {
         val last = removals.value.lastOrNull() ?: return
         removals.value = removals.value.dropLast(1)
-        justRemoved.value = null
+        justRemoved.value = removals.value.lastOrNull()
         edit { store.putBack(last) }
     }
 
-    fun hideRemoved() {
-        justRemoved.value = null
-    }
-
-    private fun forgetRemovals() {
+    /** Once the bar has gone, or what it would undo no longer makes sense. */
+    fun forgetRemovals() {
         removals.value = emptyList()
         justRemoved.value = null
     }

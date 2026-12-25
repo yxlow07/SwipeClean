@@ -6,7 +6,7 @@ Status: **milestones 0 to 6 built and checked on the emulator.** Phone testing i
 
 | Question | Answer |
 |---|---|
-| Swipe down in the viewer | Go back to the album. There is no "keep" action |
+| Swipe down in the viewer | Open the action bar, which includes back to album. There is no "keep" action |
 | Bin timer | 14 days by default; 3, 7, 14 or 28 |
 | Distribution | Personal use, not the Play Store |
 | Test device | The owner's phone, connected later |

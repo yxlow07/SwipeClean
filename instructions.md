@@ -8,7 +8,7 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Takes in types of media. Images first; other types later.
 - Gallery with albums. Opening an album lets you browse its photos.
 - **Swipe up to delete.** (Stated twice.)
-- Swipe down in the viewer goes back to the album (confirmed 2026-12-24).
+- Swipe down in the viewer first meant going back to the album (2026-12-24); it now opens the action bar, see below.
 - Bin timer: 14 days by default; choices 3, 7, 14, 28.
 - For personal use, not the Play Store.
 - The owner will connect their phone for testing later.
@@ -77,3 +77,6 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Favourite people have a little star and are pinned first; double tapping the face also toggles it.
 - Selection looks the same everywhere: a border and a small round tick at the top right.
 - People: remember whether you view photos or faces. A button on each photo removes the person, with Undo.
+- No star on a face unless it is a favourite; favourite by double tap or the hold menu.
+- The remove-person buttons on photos show only in quick remove mode.
+- "Not this person" moves the face to an unnamed person that waits to be renamed or hidden; grouping must not move it.

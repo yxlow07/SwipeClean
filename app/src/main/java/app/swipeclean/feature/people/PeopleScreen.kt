@@ -146,21 +146,20 @@ fun AlbumPicker(
     }
 }
 
-/** A small star in the corner of a face. Filled in with colour when they are a favourite. */
+/** Marks a favourite. Tapping it takes them off the favourites. */
 @Composable
-fun FavouriteStar(favourite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 32.dp) {
+fun FavouriteStar(onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 22.dp) {
     val colors = Theme.colors
     UnstyledButton(
         onClick = onClick,
-        modifier = modifier.size(size).clip(CircleShape)
-            .background(if (favourite) colors.accent else colors.background.copy(alpha = 0.85f)),
+        modifier = modifier.size(size).clip(CircleShape).background(colors.accent),
         indication = LocalIndication.current,
     ) {
         UnstyledIcon(
             Lucide.Star,
-            contentDescription = if (favourite) "Remove from favourites" else "Add to favourites",
-            modifier = Modifier.size(size * 0.56f),
-            tint = if (favourite) colors.onAccent else colors.muted,
+            contentDescription = "Remove from favourites",
+            modifier = Modifier.size(size * 0.6f),
+            tint = colors.onAccent,
         )
     }
 }
@@ -244,14 +243,12 @@ fun PeopleScreen(
                         .border(3.dp, if (over?.id == person.id) Theme.colors.accent else Color.Transparent, CircleShape)
                         .alpha(if (held == person.id && moved) 0.35f else 1f),
                 )
-                // On small tiles a button would cover the face: favourites keep a small mark.
-                val small = columns > 4
-                if (!small || person.person.favourite) {
+                // Only favourites carry a star; double tap or hold makes one.
+                if (person.person.favourite) {
                     FavouriteStar(
-                        person.person.favourite,
-                        { onFavourite(person.id, !person.person.favourite) },
+                        { onFavourite(person.id, false) },
                         Modifier.align(Alignment.BottomEnd),
-                        size = if (small) 18.dp else 32.dp,
+                        size = if (columns > 4) 16.dp else 22.dp,
                     )
                 }
             }
