@@ -1,5 +1,7 @@
 package app.swipeclean
 
+import app.swipeclean.core.media.SortOrder
+import app.swipeclean.core.media.byPerson
 import app.swipeclean.feature.people.TagDialog
 import androidx.compose.runtime.remember
 import android.Manifest
@@ -121,19 +123,28 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     fun tag(photos: List<MediaItem>) {
         tagging = photos.map { it.id }.toLongArray()
     }
+    /** The names of the people in each photo. */
     @Composable
-    fun namesOf(): (MediaItem) -> String {
+    fun namesByPhoto(): Map<Long, String> {
         val people by faces.people.collectAsStateWithLifecycle()
-        val byPhoto = remember(people) {
+        return remember(people) {
             val names = HashMap<Long, MutableList<String>>()
             people?.forEach { person ->
                 val name = person.person.name ?: return@forEach
                 person.photos.forEach { names.getOrPut(it.id) { mutableListOf() } += name }
             }
-            names
+            names.mapValues { (_, list) -> list.sortedBy { it.lowercase() }.joinToString() }
         }
-        return { byPhoto[it.id]?.joinToString().orEmpty() }
     }
+    @Composable
+    fun namesOf(): (MediaItem) -> String {
+        val names = namesByPhoto()
+        return { names[it.id].orEmpty() }
+    }
+    /** An album in the order shown, which the viewer follows too. */
+    @Composable
+    fun inOrder(album: List<MediaItem>, names: Map<Long, String>): List<MediaItem> =
+        if (settings.sort != SortOrder.Person) album else remember(album, names) { album.byPerson(names) }
     LaunchedEffect(library.items) { faces.show(library.items) }
     // Asked when a scan starts, for its progress notification. The scan runs either way.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -278,6 +289,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     crop = faces::crop,
                     onRename = faces::rename,
                     onMerge = faces::merge,
+                    onNameFaces = faces::nameFaces,
                     onHide = { faces.setHidden(it, true) },
                     onBack = ::back,
                 )
@@ -343,6 +355,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         LaunchedEffect(settings.sort, library.items.size) { model.index(key.bucketId) }
                     }
                     val sorting = progress?.takeIf { settings.sort.needsFeatures }
+                    val names = namesByPhoto()
                     BusyOverlay(
                         busy = sorting != null,
                         label = "Looking at photos, ${sorting?.done} of ${sorting?.total}",
@@ -350,7 +363,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     ) {
                         GridScreen(
                             title = album.firstOrNull()?.bucketName ?: "Album",
-                            photos = album,
+                            photos = inOrder(album, names),
+                            captions = names.takeIf { settings.sort == SortOrder.Person },
                             sort = settings.sort,
                             columns = settings.gridColumns,
                             canUndo = model.canUndo,
@@ -377,7 +391,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     ViewerScreen(
                         namesOf = namesOf(),
                         onTag = { tag(listOf(it)) },
-                        photos = album,
+                        photos = inOrder(album, namesByPhoto()),
                         startId = key.photoId,
                         canUndo = model.canUndo,
                         onBin = model::bin,

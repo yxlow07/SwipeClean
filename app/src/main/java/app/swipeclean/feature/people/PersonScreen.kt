@@ -39,7 +39,6 @@ import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
 import coil3.compose.AsyncImage
-import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize2
@@ -79,7 +78,7 @@ fun PersonScreen(
 ) {
     var faceMode by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
-    var menu by remember { mutableStateOf<Pair<IntOffset, Boolean>?>(null) }
+    var menu by remember { mutableStateOf<IntOffset?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<List<Long>?>(null) }
@@ -152,7 +151,7 @@ fun PersonScreen(
                 selected = selected,
                 onSelected = { selected = it },
                 onOpen = { onOpen(it.photo) },
-                onHold = { at, fresh -> menu = at to fresh },
+                onHold = { at, _ -> menu = at },
             ) { entry, isSelected, tileModifier ->
                 if (entry.face == null) {
                     // The whole photo: cropped to a square, whoever stands at the side would be lost.
@@ -161,16 +160,11 @@ fun PersonScreen(
                     FaceTile(crop(entry.face), isSelected, tileModifier)
                 }
             }
-            menu?.let { (at, fresh) ->
-                fun close() {
-                    menu = null
-                    if (fresh) selected = emptySet()
-                }
+            menu?.takeIf { selecting }?.let { at ->
                 ContextMenu(
                     buildList {
                         val one = chosen.singleOrNull()
                         if (one != null) add(MenuAction("Open", Lucide.Maximize2) { onOpen(one.photo) })
-                        if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.key } })
                         add(MenuAction("Move to…", Lucide.Users) { move(chosen) })
                         add(MenuAction("Not this person", Lucide.UserMinus, onClick = act(::notThem)))
                         add(MenuAction("Tag people", Lucide.UserPlus, onClick = act { list ->
@@ -184,8 +178,9 @@ fun PersonScreen(
                         }))
                         add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = bin))
                     },
-                    onDismiss = ::close,
+                    onDismiss = { menu = null },
                     at = at,
+                    modal = false,
                 )
             }
         }

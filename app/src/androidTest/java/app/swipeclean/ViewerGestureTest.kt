@@ -1,5 +1,7 @@
 package app.swipeclean
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -133,9 +135,13 @@ class ViewerGestureTest {
     }
 
     @Test
-    fun swipeDownCloses() {
+    fun swipeDownShowsOptions() {
         show()
         viewer.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tag people").assertExists()
+        assertEquals(0, closed)
+        compose.onNodeWithText("Back to album").performClick()
         compose.waitForIdle()
         assertEquals(1, closed)
         assertEquals(emptyList<Long>(), binned)
