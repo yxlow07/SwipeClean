@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -28,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import kotlinx.coroutines.delay
 
 /**
  * A grid of square tiles: tap to open, hold and drag to select a range, pinch to resize.
@@ -64,7 +64,8 @@ fun <T> SelectableGrid(
     var dragged by remember { mutableStateOf(false) }
     var scrollSpeed by remember { mutableFloatStateOf(0f) }
     val haptics = LocalHapticFeedback.current
-    val edge = with(LocalDensity.current) { 64.dp.toPx() }
+    val edge = with(LocalDensity.current) { 96.dp.toPx() }
+    val fastest = with(LocalDensity.current) { 16.dp.toPx() }
 
     fun extend() {
         val from = anchor ?: return
@@ -75,9 +76,9 @@ fun <T> SelectableGrid(
     // Holding the finger near the top or bottom scrolls, taking in more as it goes.
     LaunchedEffect(scrollSpeed) {
         while (scrollSpeed != 0f) {
+            withFrameNanos {}
             state.scrollBy(scrollSpeed)
             extend()
-            delay(16)
         }
     }
 
@@ -113,17 +114,16 @@ fun <T> SelectableGrid(
                     if (state.indexAt(point) != anchor) dragged = true
                     finger = point
                     extend()
-                    val height = state.layoutInfo.viewportSize.height
-                    scrollSpeed = when {
-                        anchor == null -> 0f
-                        point.y < edge -> -(edge - point.y) / 4
-                        point.y > height - edge -> (point.y - height + edge) / 4
-                        else -> 0f
-                    }
+                    scrollSpeed = if (anchor == null) 0f
+                    else edgeScroll(point.y, state.layoutInfo.viewportSize.height, edge, fastest)
                 },
                 onEnd = {
                     // Held and let go without dragging: show what can be done.
                     if (anchor != null && !dragged) hold(finger.round(), before.isEmpty())
+                    anchor = null
+                    scrollSpeed = 0f
+                },
+                onCancel = {
                     anchor = null
                     scrollSpeed = 0f
                 },

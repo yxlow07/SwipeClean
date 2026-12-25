@@ -2,8 +2,8 @@ package app.swipeclean.feature.grid
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.Modifier
@@ -46,19 +46,45 @@ fun Modifier.pinchColumns(onStep: (Int) -> Unit) = pointerInput(Unit) {
     }
 }
 
-/** Tap a photo; or hold one, then drag to take in everything up to the finger. */
+/**
+ * Tap a tile; or hold one, then drag. [onCancel] is for a touch the system takes away, which
+ * must not count as letting go.
+ */
 fun Modifier.selectByDrag(
     onTap: (Offset) -> Unit,
     onStart: (Offset) -> Unit,
     onDrag: (Offset) -> Unit,
     onEnd: () -> Unit,
+    onCancel: () -> Unit = onEnd,
 ) = pointerInput(Unit) { detectTapGestures { onTap(it) } }
     // Listed second so it hears first, and a long press never also counts as a tap.
     .pointerInput(Unit) {
-        detectDragGesturesAfterLongPress(
-            onDragStart = onStart,
-            onDrag = { change, _ -> onDrag(change.position) },
-            onDragEnd = onEnd,
-            onDragCancel = onEnd,
-        )
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            onStart(held.position)
+            while (true) {
+                // Taken before the grid's own scrolling can see it and claim the finger.
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                // A cancelled touch arrives as a release that is already used up.
+                val cancelled = change == null || (!change.pressed && change.isConsumed)
+                change?.consume()
+                if (cancelled) {
+                    onCancel()
+                    break
+                }
+                if (!change!!.pressed) {
+                    onEnd()
+                    break
+                }
+                onDrag(change.position)
+            }
+        }
     }
+
+/** How fast to scroll for a finger held at [y], faster the nearer the end, up to [max] a frame. */
+fun edgeScroll(y: Float, height: Int, edge: Float, max: Float): Float = when {
+    y < edge -> -((edge - y) / 4).coerceAtMost(max)
+    y > height - edge -> ((y - height + edge) / 4).coerceAtMost(max)
+    else -> 0f
+}
