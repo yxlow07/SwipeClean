@@ -44,6 +44,16 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
 
     suspend fun <T> writing(block: suspend () -> T): T = lock.withLock { block() }
 
+    /** Forgets every face, person and correction. The photos themselves are not touched. */
+    suspend fun clear() = lock.withLock {
+        dao.clearRejections()
+        dao.clearFaces()
+        dao.clearScans()
+        dao.clearPeople()
+        crops.deleteRecursively()
+        edits++
+    }
+
     private suspend fun editing(block: suspend () -> Unit) = lock.withLock {
         block()
         dao.prunePeople()
@@ -148,24 +158,30 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     }
 
     /** New faces placed since everything was last looked at; kept across restarts. */
-    private val unsorted get() = File(crops.apply { mkdirs() }, "unsorted")
+    /** The threshold the last full grouping used. Missing when one is owed. */
+    private val grouped get() = File(crops.apply { mkdirs() }, "grouped")
 
-    fun unsortedFaces(): Int = runCatching { unsorted.readText().toInt() }.getOrDefault(0)
+    fun forgetGrouping() {
+        grouped.delete()
+    }
 
-    fun addUnsorted(faces: Int) = unsorted.writeText((unsortedFaces() + faces).toString())
+    /** New faces are only compared with the people already there, so this is rarely needed. */
+    suspend fun groupIfDue(threshold: Float) {
+        if (runCatching { grouped.readText() }.getOrNull() != threshold.toString()) regroup(threshold)
+    }
 
     /**
      * Looks at everything again. Names and your corrections stay. The slow part runs without
      * holding up your edits; if you make one meanwhile, it starts over with it included.
      */
-    suspend fun regroup() {
+    suspend fun regroup(threshold: Float = SAME_PERSON) {
         while (true) {
             val (faces, seen) = writing { vectors() to edits }
-            val groups = group(faces)
+            val groups = group(faces, threshold)
             val done = writing {
                 if (edits != seen) return@writing false
                 apply(faces, groups)
-                unsorted.delete()
+                grouped.writeText(threshold.toString())
                 true
             }
             if (done) return

@@ -121,6 +121,18 @@ interface FaceDao {
     @Query("DELETE FROM face_scan WHERE mediaId IN (:mediaIds)")
     suspend fun deleteScans(mediaIds: List<Long>)
 
+    @Query("DELETE FROM person")
+    suspend fun clearPeople()
+
+    @Query("DELETE FROM face")
+    suspend fun clearFaces()
+
+    @Query("DELETE FROM rejection")
+    suspend fun clearRejections()
+
+    @Query("DELETE FROM face_scan")
+    suspend fun clearScans()
+
     @Query("DELETE FROM person WHERE id = :id")
     suspend fun deletePerson(id: Long)
 

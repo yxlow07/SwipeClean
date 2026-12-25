@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,13 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     val scan: StateFlow<ScanState?> =
         FaceScanWorker.state(application).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    init {
+        // A new grouping strictness applies to the faces already found, without a rescan.
+        viewModelScope.launch {
+            app.settings.settings.map { it.faceMatch }.distinctUntilChanged().drop(1).collect { resume() }
+        }
+    }
+
     fun crop(face: FaceRef): File = store.crop(face.crop)
 
     /** The photos that exist and are not binned. */
@@ -91,7 +99,18 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     fun scan(albums: Set<Long>) {
         viewModelScope.launch {
             app.settings.setFaceAlbums(albums)
+            // Another choice of albums is grouped as a whole again.
+            store.forgetGrouping()
             FaceScanWorker.start(app, restart = true)
+        }
+    }
+
+    /** Start over: the next visit to People asks for albums and scans afresh. */
+    fun reset() {
+        viewModelScope.launch {
+            FaceScanWorker.stop(app)
+            app.settings.setFaceAlbums(emptySet())
+            store.clear()
         }
     }
 

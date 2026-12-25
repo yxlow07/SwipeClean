@@ -1,6 +1,8 @@
 package app.swipeclean.feature.settings
 
 import android.content.Intent
+import app.swipeclean.core.data.FACE_MATCHES
+import androidx.compose.foundation.layout.Row
 import kotlin.math.roundToInt
 import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.component.Slider
@@ -51,6 +53,7 @@ fun SettingsScreen(
     /** How many binned photos would already be expired with a timer of this many days. */
     wouldExpire: (Int) -> Int,
     onChange: ((Settings) -> Settings) -> Unit,
+    onResetPeople: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -106,6 +109,8 @@ fun SettingsScreen(
                 }
             }
             FaceSize(settings.minFaceSize) { size -> onChange { it.copy(minFaceSize = size) } }
+            FaceMatch(settings.faceMatch) { match -> onChange { it.copy(faceMatch = match) } }
+            ResetPeople(onResetPeople)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Confirmation dialogs", style = Type.title)
                 Text(
@@ -164,5 +169,66 @@ private fun FaceSize(value: Float, onChange: (Float) -> Unit) {
             onDone = { onChange(dragged) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         )
+    }
+}
+
+/** Right is looser, which is a lower likeness. */
+@Composable
+private fun FaceMatch(value: Float, onChange: (Float) -> Unit) {
+    val span = FACE_MATCHES.endInclusive - FACE_MATCHES.start
+    var dragged by remember(value) { mutableStateOf(value) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Grouping faces", style = Type.title)
+        Text(
+            "Same person in two groups? Move right. Different people mixed? Move left. " +
+                "Your names and corrections stay.",
+            color = Theme.colors.muted,
+        )
+        Slider(
+            fraction = (FACE_MATCHES.endInclusive - dragged) / span,
+            description = "Grouping faces",
+            onChange = { dragged = FACE_MATCHES.endInclusive - it * span },
+            // Whole steps, so that the same place is the same value.
+            onDone = { onChange((dragged * 100).roundToInt() / 100f) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Stricter", color = Theme.colors.muted)
+            Text("Looser", color = Theme.colors.muted)
+        }
+    }
+}
+
+/** Asks twice, as names and corrections cannot be brought back. */
+@Composable
+private fun ResetPeople(onReset: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Start People over", style = Type.title)
+        Text(
+            when {
+                done -> "Cleared. Open People to choose albums and scan again."
+                asking -> "Every group, name and correction will be erased. Your photos stay."
+                else -> "Forget the faces found so far and scan again."
+            },
+            color = if (asking) Theme.colors.bin else Theme.colors.muted,
+        )
+        if (!done) {
+            TextAction(
+                if (asking) "Yes, erase them" else "Start over",
+                {
+                    if (asking) {
+                        onReset()
+                        done = true
+                        asking = false
+                    } else {
+                        asking = true
+                    }
+                },
+                color = if (asking) Theme.colors.bin else Theme.colors.accent,
+                filled = false,
+            )
+        }
     }
 }

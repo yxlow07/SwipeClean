@@ -73,6 +73,24 @@ class FaceStoreTest {
     }
 
     @Test
+    fun aFullGroupingRunsOnlyWhenOwed() = runBlocking {
+        store.forgetGrouping()
+        val first = face(0.0, dao.insert(Person()))
+        val second = face(5.0, dao.insert(Person()))
+        store.groupIfDue(0.30f)
+        assertEquals(who(first), who(second))
+
+        // Faces that arrive later are left where they were put.
+        val later = face(10.0, dao.insert(Person()))
+        store.groupIfDue(0.30f)
+        assertNotEquals(who(first), who(later))
+
+        // A new strictness looks at everything again.
+        store.groupIfDue(0.27f)
+        assertEquals(who(first), who(later))
+    }
+
+    @Test
     fun correctionsHoldForPeopleWithoutNames() = runBlocking {
         val first = dao.insert(Person())
         val second = dao.insert(Person())

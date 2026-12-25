@@ -23,8 +23,6 @@ private const val CROP_PX = 192
 /** How much of its surroundings a crop takes in. */
 private const val CROP_MARGIN = 1.4f
 private const val BATCH = 4
-/** After fewer new faces than this, placing them one by one is good enough. */
-private const val REGROUP_AFTER = 100
 
 /** Looks for faces in photos that are new or changed, and groups them as it goes. */
 class FaceScanner(
@@ -40,12 +38,17 @@ class FaceScanner(
         return photos.filter { !it.isVideo && known[it.id] != it.modifiedAt }
     }
 
-    suspend fun scan(photos: List<MediaItem>, onProgress: suspend (done: Int, total: Int) -> Unit) =
+    suspend fun scan(
+        photos: List<MediaItem>,
+        /** Read when needed, as you may change it while the scan runs. */
+        threshold: suspend () -> Float,
+        onProgress: suspend (done: Int, total: Int) -> Unit,
+    ) =
         withContext(Dispatchers.Default) {
             val todo = pending(photos)
             if (todo.isEmpty()) {
                 // A run that was stopped just before this step still owes it.
-                if (store.unsortedFaces() >= REGROUP_AFTER) store.regroup()
+                store.groupIfDue(threshold())
                 return@withContext
             }
             onProgress(0, todo.size)
@@ -62,17 +65,17 @@ class FaceScanner(
                     // You may have renamed or moved someone since the last batch.
                     if (matcher == null || seen != store.edits) {
                         seen = store.edits
-                        matcher = Matcher(store.vectors())
+                        matcher = Matcher(store.vectors(), threshold())
                     }
                     for ((photo, picture, faces) in found) save(photo, picture, faces, matcher!!)
                     store.number()
-                    store.addUnsorted(found.sumOf { it.third.size })
                 }
                 done += batch.size
                 onProgress(done, todo.size)
             }
-            // Placing one at a time depends on the order, so finish by looking at everything.
-            if (store.unsortedFaces() >= REGROUP_AFTER) store.regroup()
+            // Placing one at a time depends on the order, so a first scan finishes by looking at
+            // everything. Later photos are only compared with the people already there.
+            store.groupIfDue(threshold())
         }
 
     private suspend fun save(photo: MediaItem, picture: Bitmap?, found: List<FoundFace>, matcher: Matcher) {

@@ -348,3 +348,13 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - Also checked on the emulator: only a newly added photo is scanned; rename, move, hide and
   binning from a person page work; an update over the old version keeps the bin.
 - A move teaches the app: moving a face to the wrong person makes similar new faces follow.
+
+### Split people (2026-12-25)
+
+- On the phone, totals only: 476 faces, 124 people, none blocked by the same-photo rule, 21
+  pairs of people just under the 0.35 threshold. Default is now 0.30, with a slider.
+- Model test at 0.30: LFW 6 of 3639 faces in a wrong group (3 at 0.35), GT none; more mixing
+  across ages (FG-NET).
+- A full grouping runs for a first scan, a new choice of albums or a new slider value. Other
+  new photos are only compared with the people already found.
+- Settings has **Start People over**.
