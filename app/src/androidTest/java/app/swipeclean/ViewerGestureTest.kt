@@ -179,4 +179,30 @@ class ViewerGestureTest {
         compose.waitForIdle()
         assertEquals(emptyList<Long>(), binned)
     }
+
+    private fun pullDown() {
+        viewer.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theActionBarActsOnThePhotoInView() {
+        show()
+        pullDown()
+        viewer.performTouchInput { swipe(Offset(right * 0.9f, centerY), Offset(right * 0.1f, centerY), 150) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Move to bin").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(photos[1].id), binned)
+    }
+
+    @Test
+    fun pushingUpPutsTheActionBarAwayWithoutBinning() {
+        show()
+        pullDown()
+        viewer.performTouchInput { swipeUp(startY = centerY, endY = top) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tag people").assertDoesNotExist()
+        assertEquals(emptyList<Long>(), binned)
+    }
 }

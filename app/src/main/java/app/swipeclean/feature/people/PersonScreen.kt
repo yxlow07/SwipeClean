@@ -1,24 +1,28 @@
 package app.swipeclean.feature.people
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -34,6 +38,7 @@ import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.ContextMenu
 import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.PhotoTile
+import app.swipeclean.ui.component.SelectionMark
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.share
@@ -47,6 +52,8 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserMinus
 import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.Users
+import com.composeunstyled.UnstyledButton
+import com.composeunstyled.UnstyledIcon
 import java.io.File
 
 /** A tile shows a whole photo, or one face from it. */
@@ -79,8 +86,11 @@ fun PersonScreen(
     onUndo: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    faces: Boolean = false,
+    onFaces: (Boolean) -> Unit = {},
 ) {
-    var faceMode by rememberSaveable { mutableStateOf(false) }
+    // Someone only tagged has no faces to show, whatever view was last chosen.
+    val faceMode = faces && person.faces.isNotEmpty()
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var menu by remember { mutableStateOf<IntOffset?>(null) }
     var renaming by remember { mutableStateOf(false) }
@@ -141,11 +151,11 @@ fun PersonScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Choice("Photos", !faceMode) {
-                faceMode = false
+                onFaces(false)
                 selected = emptySet()
             }
             Choice("Faces", faceMode) {
-                faceMode = true
+                onFaces(true)
                 selected = emptySet()
             }
             // Photos they are only tagged in show whole until their face is found there.
@@ -170,11 +180,20 @@ fun PersonScreen(
                 onOpen = { onOpen(it.photo) },
                 onHold = { at, _ -> menu = at },
             ) { entry, isSelected, tileModifier ->
-                if (entry.face == null) {
-                    // The whole photo: cropped to a square, whoever stands at the side would be lost.
-                    PhotoTile(entry.photo, onClick = null, selected = isSelected, scale = ContentScale.Fit, modifier = tileModifier)
-                } else {
-                    FaceTile(crop(entry.face), isSelected, tileModifier)
+                // Small tiles have no room for a button, and while selecting a tap picks.
+                val remove: @Composable BoxScope.() -> Unit = {
+                    if (!selecting && columns <= 4) {
+                        RemoveButton(person.label, Modifier.align(Alignment.BottomStart)) { notThem(listOf(entry)) }
+                    }
+                }
+                Box(tileModifier) {
+                    if (entry.face == null) {
+                        // The whole photo: cropped to a square, whoever stands at the side would be lost.
+                        PhotoTile(entry.photo, onClick = null, selected = isSelected, scale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    } else {
+                        FaceTile(crop(entry.face), isSelected, Modifier.fillMaxSize())
+                    }
+                    remove()
                 }
             }
             menu?.takeIf { selecting }?.let { at ->
@@ -262,6 +281,25 @@ private fun FaceTile(crop: File, selected: Boolean, modifier: Modifier) {
             .background(Theme.colors.surface)
             .semantics { this.selected = selected },
     ) {
-        AsyncImage(crop, "Face", Modifier.fillMaxSize().padding(if (selected) 6.dp else 0.dp), contentScale = ContentScale.Crop)
+        AsyncImage(crop, "Face", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (selected) SelectionMark()
+    }
+}
+
+/** One tap takes this person out of the photo; the bar that follows undoes it. */
+@Composable
+private fun RemoveButton(name: String, modifier: Modifier, onClick: () -> Unit) {
+    UnstyledButton(
+        onClick = onClick,
+        modifier = modifier.padding(4.dp).size(32.dp).clip(CircleShape)
+            .background(Theme.colors.background.copy(alpha = 0.85f)),
+        indication = LocalIndication.current,
+    ) {
+        UnstyledIcon(
+            Lucide.UserMinus,
+            contentDescription = "Remove $name from this photo",
+            modifier = Modifier.size(18.dp),
+            tint = Theme.colors.text,
+        )
     }
 }

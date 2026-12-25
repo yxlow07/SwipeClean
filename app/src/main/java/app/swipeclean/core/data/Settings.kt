@@ -43,6 +43,8 @@ data class Settings(
     val albumColumns: Int = 2,
     val minFaceSize: Float = 0.04f,
     val faceMatch: Float = SAME_PERSON,
+    /** A person's page shows their faces instead of whole photos. */
+    val personFaces: Boolean = false,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -55,6 +57,7 @@ private val columnsKey = intPreferencesKey("grid_columns")
 private val albumColumnsKey = intPreferencesKey("album_columns")
 private val faceSizeKey = floatPreferencesKey("min_face_size")
 private val faceMatchKey = floatPreferencesKey("face_match")
+private val personFacesKey = booleanPreferencesKey("person_faces")
 private val likesKey = stringSetPreferencesKey("likes")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 private val searchKey = booleanPreferencesKey("search_on")
@@ -104,6 +107,7 @@ class SettingsStore(private val context: Context) {
             preferences[faceSizeKey] = new.minFaceSize
             preferences[faceMatchKey] = new.faceMatch
             preferences[albumColumnsKey] = new.albumColumns
+            preferences[personFacesKey] = new.personFaces
         }
     }
 
@@ -118,6 +122,7 @@ class SettingsStore(private val context: Context) {
             minFaceSize = preferences[faceSizeKey] ?: defaults.minFaceSize,
             faceMatch = preferences[faceMatchKey] ?: defaults.faceMatch,
             albumColumns = preferences[albumColumnsKey] ?: defaults.albumColumns,
+            personFaces = preferences[personFacesKey] ?: defaults.personFaces,
         )
     }
 

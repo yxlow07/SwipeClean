@@ -1,19 +1,14 @@
 package app.swipeclean.feature.bin
 
-import app.swipeclean.ui.component.HoldButton
-import app.swipeclean.ui.component.Panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +20,10 @@ import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.photoCount
+import app.swipeclean.feature.grid.SelectableGrid
+import app.swipeclean.ui.component.HoldButton
 import app.swipeclean.ui.component.Message
+import app.swipeclean.ui.component.Panel
 import app.swipeclean.ui.component.PhotoTile
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
@@ -49,6 +47,8 @@ fun BinScreen(
     onDelete: (Set<Long>) -> Unit,
     onAllowSilent: () -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = 3,
+    onColumns: (Int) -> Unit = {},
 ) {
     var picked by remember { mutableStateOf(emptySet<Long>()) }
     // With media management on, Android no longer asks, so deleting takes two taps here.
@@ -82,39 +82,38 @@ fun BinScreen(
         if (expired.isNotEmpty()) Notice("${photoCount(expired.size)} expired", "Delete now") { onDelete(expired) }
         if (!canManageMedia) Notice("Skip Android's confirmation dialogs", "Set up", onAllowSilent)
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(112.dp),
+        SelectableGrid(
+            items = photos,
+            key = { it.photo.id },
+            state = rememberLazyGridState(),
+            columns = columns,
+            onColumns = onColumns,
+            selected = selected,
+            onSelected = {
+                picked = it
+                confirming = false
+            },
+            // There is nothing to open here, so a tap picks.
+            onOpen = { picked = selected + it.photo.id },
+            onHold = { _, _ -> },
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(photos, key = { it.photo.id }) { item ->
-                val id = item.photo.id
-                PhotoTile(
-                    photo = item.photo,
-                    onClick = {
-                        picked = if (id in selected) selected - id else selected + id
-                        confirming = false
-                    },
-                    selected = id in selected,
-                    modifier = Modifier.aspectRatio(1f),
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        Text(
-                            text = when (val days = item.daysLeft) {
-                                null -> "Not moved"
-                                0 -> "Expired"
-                                1 -> "1 day"
-                                else -> "$days days"
-                            },
-                            style = Type.counter,
-                            color = Theme.colors.text,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .background(Theme.colors.background.copy(alpha = 0.85f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+        ) { item, chosen, tileModifier ->
+            PhotoTile(photo = item.photo, onClick = null, selected = chosen, modifier = tileModifier) {
+                Box(Modifier.fillMaxSize()) {
+                    Text(
+                        text = when (val days = item.daysLeft) {
+                            null -> "Not moved"
+                            0 -> "Expired"
+                            1 -> "1 day"
+                            else -> "$days days"
+                        },
+                        style = Type.counter,
+                        color = Theme.colors.text,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .background(Theme.colors.background.copy(alpha = 0.85f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
             }
         }

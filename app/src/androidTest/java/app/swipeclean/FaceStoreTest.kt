@@ -270,4 +270,34 @@ class FaceStoreTest {
         store.merge(other, ann)
         assertEquals(true, dao.people().single { it.id == ann }.favourite)
     }
+
+    @Test
+    fun puttingBackARemovedPhotoRestoresTheFaceAndTagAndLeavesNobodyExtra() = runBlocking {
+        val ann = ann()
+        val face = dao.facesFor(ann).first { it.mediaId == 5L }.id
+        store.tag(listOf(5L, 99L), ann)
+        val tags = dao.tags().toSet()
+        val removed = store.untag(listOf(5L, 99L), ann)!!
+        assertNotEquals(ann, who(face))
+
+        store.putBack(removed)
+        assertEquals(ann, who(face))
+        assertEquals(tags, dao.tags().toSet())
+        assertEquals(0, dao.rejections().size)
+        assertEquals(listOf(ann), dao.people().map { it.id })
+    }
+
+    @Test
+    fun puttingBackManyFacesDropsTheGroupTheyMadeAndBringsBackSomeoneUnnamed() = runBlocking {
+        val someone = dao.insert(Person())
+        val faces = List(3) { face(it * 5.0, someone) }
+        // Nothing keeps an unnamed, unnumbered person with no faces.
+        val removed = store.remove(faces, someone)!!
+        assertNotEquals(listOf(someone), dao.people().map { it.id })
+
+        store.putBack(removed)
+        assertEquals(List(3) { someone }, faces.map { who(it) })
+        assertEquals(listOf(someone), dao.people().map { it.id })
+        assertEquals(0, dao.rejections().size)
+    }
 }
