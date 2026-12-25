@@ -41,6 +41,7 @@ import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.data.retentionChoices
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.TextAction
+import app.swipeclean.ui.component.TileAction
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
@@ -120,14 +121,13 @@ fun SettingsScreen(
                     else "On. Android asks before photos are moved or deleted. Allow media management to skip this.",
                     color = Theme.colors.muted,
                 )
-                TextAction(
+                TileAction(
                     "Change in Android settings",
                     {
                         context.startActivity(
                             Intent(SystemSettings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")),
                         )
                     },
-                    filled = false,
                 )
             }
         }
@@ -217,7 +217,7 @@ private fun ResetPeople(onReset: () -> Unit) {
             color = if (asking) Theme.colors.bin else Theme.colors.muted,
         )
         if (!done) {
-            TextAction(
+            TileAction(
                 if (asking) "Yes, erase them" else "Start over",
                 {
                     if (asking) {
@@ -228,8 +228,7 @@ private fun ResetPeople(onReset: () -> Unit) {
                         asking = true
                     }
                 },
-                color = if (asking) Theme.colors.bin else Theme.colors.accent,
-                filled = false,
+                color = if (asking) Theme.colors.bin else Theme.colors.text,
             )
         }
     }
