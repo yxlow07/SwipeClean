@@ -131,6 +131,22 @@ fun TextAction(
     }
 }
 
+/**
+ * A quieter button on a tile of its own. Unlike a text-only [TextAction], its edge shows, so
+ * it lines up with the writing above it.
+ */
+@Composable
+fun TileAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Theme.colors.text) {
+    UnstyledButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp).clip(controlShape).background(Theme.colors.surface),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        indication = LocalIndication.current,
+    ) {
+        Text(label, style = Type.label, color = color)
+    }
+}
+
 /** A selectable option, used for sort orders and settings. */
 @Composable
 fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {

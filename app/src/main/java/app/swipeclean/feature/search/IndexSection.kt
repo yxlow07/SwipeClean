@@ -1,27 +1,51 @@
 package app.swipeclean.feature.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.search.IndexProgress
 import app.swipeclean.ui.component.TextAction
+import app.swipeclean.ui.component.TileAction
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import com.composeunstyled.Text
 
 @Composable
 fun IndexSection(state: IndexState, onStart: () -> Unit, onPause: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val progress = state.progress.takeIf { state.on }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Search", style = Type.title)
         Text(describe(state), color = Theme.colors.muted)
-        if (state.on && state.progress != null) {
-            TextAction("Pause indexing", onPause, filled = false)
+        val total = progress?.total
+        if (progress != null && total != null && total > 0) ProgressLine(progress.done.toFloat() / total)
+        if (progress != null) {
+            TileAction("Pause indexing", onPause, Modifier.fillMaxWidth())
         } else {
-            TextAction(if (state.looked == 0) "Index photos" else "Index new photos", onStart, filled = false)
+            TextAction(if (state.looked == 0) "Index photos" else "Index new photos", onStart, Modifier.fillMaxWidth())
         }
+    }
+}
+
+@Composable
+private fun ProgressLine(fraction: Float) {
+    Box(
+        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Theme.colors.surface)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+    ) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Theme.colors.accent))
     }
 }
 
