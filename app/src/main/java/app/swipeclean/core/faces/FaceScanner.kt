@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.decodeUpright
+import java.io.File
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -17,7 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Long side of the picture faces are looked for in. Thumbnails are too small for group photos. */
-private const val LOOK_PX = 1280
+internal const val NORMAL_LOOK_PX = 1280
 private const val CROP_PX = 192
 /** How much of its surroundings a crop takes in. */
 private const val CROP_MARGIN = 1.4f
@@ -91,7 +92,7 @@ class FaceScanner(
             val person = if (before != null) before.personId else matcher.place(vector, here) { dao.insert(Person()) }
             here += person
             val crop = "${UUID.randomUUID()}.jpg"
-            if (picture != null) saveCrop(picture, face, crop)
+            if (picture != null) saveCrop(picture, face, store.crop(crop))
             val id = dao.insert(
                 Face(
                     mediaId = photo.id,
@@ -115,35 +116,38 @@ class FaceScanner(
             dao.deleteRejections(ids)
             old.forEach { store.crop(it.crop).delete() }
         }
+        // Anyone you said is in it is searched for again, now that its faces are new.
+        dao.lookAgainAt(photo.id)
         // A picture that cannot be read is not tried again until it changes.
         dao.upsert(FaceScan(photo.id, photo.modifiedAt))
     }
 
     private fun decode(photo: MediaItem): Bitmap? =
-        runCatching { resolver.decodeUpright(photo.uri, LOOK_PX) }.getOrNull()
+        runCatching { resolver.decodeUpright(photo.uri, NORMAL_LOOK_PX) }.getOrNull()
+}
 
-    private fun saveCrop(picture: Bitmap, face: FoundFace, name: String) {
-        val box = squareAround(
-            face.left * picture.width,
-            face.top * picture.height,
-            face.right * picture.width,
-            face.bottom * picture.height,
-            picture.width,
-            picture.height,
-        )
-        val square = Bitmap.createBitmap(picture, box.left, box.top, box.side, box.side)
-        val small = Bitmap.createScaledBitmap(square, CROP_PX, CROP_PX, true)
-        store.crop(name).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-    }
+/** Share of the area covered by either box that both cover. */
+internal fun overlap(a: Face, b: FoundFace): Float {
+    val width = (min(a.right, b.right) - max(a.left, b.left)).coerceAtLeast(0f)
+    val height = (min(a.bottom, b.bottom) - max(a.top, b.top)).coerceAtLeast(0f)
+    val both = width * height
+    val either = (a.right - a.left) * (a.bottom - a.top) + (b.right - b.left) * (b.bottom - b.top) - both
+    return if (either <= 0f) 0f else both / either
+}
 
-    /** Share of the area covered by either box that both cover. */
-    private fun overlap(a: Face, b: FoundFace): Float {
-        val width = (min(a.right, b.right) - max(a.left, b.left)).coerceAtLeast(0f)
-        val height = (min(a.bottom, b.bottom) - max(a.top, b.top)).coerceAtLeast(0f)
-        val both = width * height
-        val either = (a.right - a.left) * (a.bottom - a.top) + (b.right - b.left) * (b.bottom - b.top) - both
-        return if (either <= 0f) 0f else both / either
-    }
+/** Writes the small square picture of one face. */
+internal fun saveCrop(picture: Bitmap, face: FoundFace, file: File) {
+    val box = squareAround(
+        face.left * picture.width,
+        face.top * picture.height,
+        face.right * picture.width,
+        face.bottom * picture.height,
+        picture.width,
+        picture.height,
+    )
+    val square = Bitmap.createBitmap(picture, box.left, box.top, box.side, box.side)
+    val small = Bitmap.createScaledBitmap(square, CROP_PX, CROP_PX, true)
+    file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
 }
 
 data class Square(val left: Int, val top: Int, val side: Int)

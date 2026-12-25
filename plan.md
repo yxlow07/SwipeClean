@@ -364,6 +364,19 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - `tag(mediaId, personId)`, database version 4. A tag says who is in a photo and does not
   teach recognition. Unticking someone also removes their face found in that photo.
 
+### Finding a tagged face, and favourites (database version 6)
+
+- A tag makes the app look for that person's face in that photo (`core/faces/FaceFinder.kt`):
+  first among faces already there that nobody has claimed, then by a harder detector pass
+  (score 0.5, faces from 20 px, a 2560 px picture whole, shrunk and in quarters).
+- The match must reach your grouping strictness minus 0.05. On the public adult face sets that
+  picked the right face about 99% of the time and a stranger under 1%; much worse across
+  childhood to adulthood. Someone with no known face gets one only if there is no doubt.
+- Faces found this way that are fainter or smaller than a scan accepts are not used to
+  judge other faces.
+- Old tags are searched once when the app opens. **Find face** on a person searches again.
+- Favourites: the star on a face, double tap, or the hold menu. They are listed first.
+
 ## Search
 
 Plain words plus tagged people (any of them), dates and album names. All on the phone.

@@ -47,6 +47,9 @@ class SearchUpgradeTest {
                 assertEquals(listOf(7L), database.bin().all().map { it.mediaId })
                 assertEquals(listOf("Ada"), database.faces().observePeople().first().map { it.name })
                 assertEquals(listOf(7L), database.faces().tags().map { it.mediaId })
+                // Old tags are still to be searched, and nobody starts as a favourite.
+                assertEquals(listOf(false), database.faces().tags().map { it.looked })
+                assertEquals(listOf(false), database.faces().people().map { it.favourite })
                 assertEquals(0, database.search().lookedCount().first())
             }
         } finally {

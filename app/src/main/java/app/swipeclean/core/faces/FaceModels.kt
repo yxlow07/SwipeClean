@@ -2,6 +2,9 @@ package app.swipeclean.core.faces
 
 import android.content.Context
 import android.graphics.Bitmap
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.CvType
@@ -9,24 +12,27 @@ import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
+import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.dnn.Dnn
 import org.opencv.geometry.Geometry
 import org.opencv.imgproc.Imgproc
 import org.opencv.objdetect.FaceDetectorYN
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sqrt
 
 private const val DETECTOR = "face_detector.onnx"
 private const val EMBEDDER = "face_embedder.onnx"
-private const val MIN_SCORE = 0.8f
+internal const val MIN_SCORE = 0.8f
+/** The harder look takes fainter and smaller faces, as you have said someone is there. */
+private const val SEARCH_SCORE = 0.5f
+private const val SEARCH_MIN_FACE = 20f
+/** A harder look also goes through quarters this large, which overlap. */
+private const val QUARTER = 0.6
 /**
  * Faces narrower than this, in pixels of the picture looked at, are too coarse to tell apart.
  * In the model test grouping held down to 32 px and fell off below 24.
  */
-private const val MIN_FACE = 32f
+internal const val MIN_FACE = 32f
 private const val SIDE = 112.0
 /**
  * The detector misses faces much wider than about 400 px, which is every selfie. A second
@@ -73,24 +79,65 @@ class FaceModels(context: Context) {
     }
 
     /** [bitmap] must be upright and ARGB_8888. */
-    fun find(bitmap: Bitmap): List<FoundFace> {
+    fun find(bitmap: Bitmap): List<FoundFace> = look(bitmap, MIN_FACE) { image ->
+        val rows = detect(image, 1f).toMutableList()
+        rows.addNew(shrunk(image, SECOND_LOOK))
+        rows
+    }
+
+    /**
+     * A harder look, for a photo you have said someone is in. Give it a larger picture than
+     * [find]: it goes through it whole, shrunk and in overlapping quarters.
+     */
+    fun search(bitmap: Bitmap): List<FoundFace> {
+        detector.setScoreThreshold(SEARCH_SCORE)
+        try {
+            return look(bitmap, SEARCH_MIN_FACE) { image ->
+                val rows = shrunk(image, NORMAL_LOOK_PX.toDouble()).toMutableList()
+                rows.addNew(shrunk(image, SECOND_LOOK))
+                val width = (image.cols() * QUARTER).toInt()
+                val height = (image.rows() * QUARTER).toInt()
+                for (left in listOf(0, image.cols() - width)) {
+                    for (top in listOf(0, image.rows() - height)) {
+                        val quarter = image.submat(Rect(left, top, width, height)).clone()
+                        rows.addNew(detect(quarter, 1f).onEach { row ->
+                            row[0] += left.toFloat()
+                            row[1] += top.toFloat()
+                            for (i in 4 until 14) row[i] += (if (i % 2 == 0) left else top).toFloat()
+                        })
+                        quarter.release()
+                    }
+                }
+                rows
+            }
+        } finally {
+            detector.setScoreThreshold(MIN_SCORE)
+        }
+    }
+
+    /** Faces in [image] looked at with its long side no more than [longSide]. */
+    private fun shrunk(image: Mat, longSide: Double): List<FloatArray> {
+        val scale = longSide / max(image.cols(), image.rows())
+        if (scale >= 1) return detect(image, 1f)
+        val small = Mat()
+        Imgproc.resize(image, small, Size(), scale, scale, Imgproc.INTER_AREA)
+        return detect(small, scale.toFloat()).also { small.release() }
+    }
+
+    private fun MutableList<FloatArray>.addNew(more: List<FloatArray>) {
+        this += more.filter { new -> none { overlap(it, new) > SAME_BOX } }
+    }
+
+    private fun look(bitmap: Bitmap, minWidth: Float, rows: (Mat) -> List<FloatArray>): List<FoundFace> {
         val rgba = Mat()
         val image = Mat()
         try {
             Utils.bitmapToMat(bitmap, rgba)
             Imgproc.cvtColor(rgba, image, Imgproc.COLOR_RGBA2BGR)
-            val rows = detect(image, 1f).toMutableList()
-            val scale = (SECOND_LOOK / max(bitmap.width, bitmap.height)).toFloat()
-            if (scale < 1f) {
-                val small = Mat()
-                Imgproc.resize(image, small, Size(), scale.toDouble(), scale.toDouble(), Imgproc.INTER_AREA)
-                rows += detect(small, scale).filter { large -> rows.none { overlap(it, large) > SAME_BOX } }
-                small.release()
-            }
             val width = bitmap.width.toFloat()
             val height = bitmap.height.toFloat()
-            return rows.mapNotNull { row ->
-                if (row[2] < MIN_FACE) return@mapNotNull null
+            return rows(image).mapNotNull { row ->
+                if (row[2] < minWidth) return@mapNotNull null
                 val embedding = embed(image, row) ?: return@mapNotNull null
                 FoundFace(
                     left = (row[0] / width).coerceIn(0f, 1f),

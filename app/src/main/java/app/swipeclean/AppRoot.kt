@@ -315,6 +315,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             onRename = faces::rename,
                             onMerge = faces::merge,
                             onHide = faces::setHidden,
+                            onFavourite = faces::setFavourite,
                             onChooseAlbums = { choosing = true },
                             modifier = Modifier.weight(1f),
                         )
@@ -390,6 +391,9 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         others = people.orEmpty().filter { it.id != person.id && !it.person.hidden },
                         crop = faces::crop,
                         canUndo = model.canUndo,
+                        finding = faces.finding.collectAsStateWithLifecycle().value,
+                        onFind = { faces.findAgain(person.id) },
+                        onFavourite = { faces.setFavourite(person.id, it) },
                         columns = settings.gridColumns,
                         onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
                         onOpen = { backStack.add(PersonViewerKey(person.id, it.id)) },

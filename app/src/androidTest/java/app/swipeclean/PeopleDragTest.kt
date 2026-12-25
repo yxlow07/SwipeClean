@@ -1,6 +1,8 @@
 package app.swipeclean
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +27,8 @@ class PeopleDragTest {
     val compose = createComposeRule()
 
     private var merges = 0
+    private var opened = 0
+    private var starred: Pair<Long, Boolean>? = null
 
     private fun step(name: String) {
         android.util.Log.i("DragTest", name)
@@ -38,7 +42,10 @@ class PeopleDragTest {
         }
         compose.setContent {
             AppTheme(tokensFor(ThemeMode.Dark, Accent.Cobalt)) {
-                PeopleScreen(people, null, { File(it.crop) }, {}, { _, _ -> }, { _, _ -> merges++ }, { _, _ -> }, {}, {})
+                PeopleScreen(
+                    people, null, { File(it.crop) }, { opened++ }, { _, _ -> }, { _, _ -> merges++ }, { _, _ -> },
+                    { id, favourite -> starred = id to favourite }, {}, {},
+                )
             }
         }
         step("scroll to end")
@@ -78,6 +85,21 @@ class PeopleDragTest {
 
     @Test
     fun holdingAboveTheGridScrolls() = holdsAtTheTop(-120f)
+
+    @Test
+    fun aDoubleTapFavouritesAndASingleTapOpens() {
+        show()
+        compose.mainClock.autoAdvance = true
+        val grid = compose.onNodeWithTag("people")
+        grid.performTouchInput { doubleClick(Offset(width / 6f, height - 200f)) }
+        compose.waitForIdle()
+        assertEquals(true, starred?.second)
+        assertEquals(0, opened)
+        grid.performTouchInput { click(Offset(width / 6f, height - 200f)) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        assertEquals(1, opened)
+    }
 
     @Test
     fun aTouchTakenAwayMergesNobody() {

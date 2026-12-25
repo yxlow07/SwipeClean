@@ -1,31 +1,35 @@
 package app.swipeclean.feature.people
 
-import app.swipeclean.core.faces.Tag
-import app.swipeclean.core.media.thumbnail
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.swipeclean.SwipeCleanApp
+import app.swipeclean.core.faces.FaceFinder
+import app.swipeclean.core.faces.FaceModels
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.FaceScanWorker
 import app.swipeclean.core.faces.Person
 import app.swipeclean.core.faces.ScanState
+import app.swipeclean.core.faces.Tag
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.thumbnail
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
 /** One person with those of their faces whose photos can be shown. */
@@ -33,14 +37,14 @@ data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: 
     val id: Long get() = person.id
     val label: String get() = person.name ?: person.number?.let { "Face $it" } ?: "Unnamed"
     /** Listed on the People page; the rest wait under "Others". */
-    val listed: Boolean get() = person.name != null || person.number != null
+    val listed: Boolean get() = person.favourite || person.name != null || person.number != null
     /** Null for someone you only tagged, with no face found. */
     val cover: FaceRef? get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxByOrNull { it.score }
     /** What stands for them: a face, or failing that one of their photos. */
     fun picture(crop: (FaceRef) -> File): Any = cover?.let(crop) ?: photos.first().thumbnail
 }
 
-/** Largest first. People with nothing left to show are left out. */
+/** Favourites first, then largest first. People with nothing left to show are left out. */
 fun peopleOf(
     people: List<Person>,
     faces: List<FaceRef>,
@@ -49,8 +53,11 @@ fun peopleOf(
     tags: List<Tag>,
 ): List<PersonInfo> {
     val byId = items.associateBy { it.id }
-    val grouped = faces.filter { it.size >= minSize && it.mediaId in byId }.groupBy { it.personId }
     // The size slider is about faces found, not about what you said.
+    val said = tags.mapTo(HashSet()) { it.mediaId to it.personId }
+    val grouped = faces
+        .filter { it.mediaId in byId && (it.size >= minSize || (it.mediaId to it.personId) in said) }
+        .groupBy { it.personId }
     val tagged = tags.groupBy({ it.personId }, { it.mediaId })
     return people.mapNotNull { person ->
         val mine = grouped[person.id].orEmpty()
@@ -58,7 +65,7 @@ fun peopleOf(
             .distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
         if (photos.isEmpty()) return@mapNotNull null
         PersonInfo(person, mine, photos)
-    }.sortedByDescending { it.photos.size }
+    }.sortedWith(compareByDescending<PersonInfo> { it.person.favourite }.thenByDescending { it.photos.size })
 }
 
 private const val FACES_PAUSE_MILLIS = 500L
@@ -97,6 +104,34 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
             app.settings.settings.map { it.faceMatch }.distinctUntilChanged().drop(1).collect { resume() }
         }
     }
+
+    private val finder = FaceFinder(app.contentResolver, store) { FaceModels(app) }
+
+    /** True while tagged photos are being searched for faces. */
+    val finding = MutableStateFlow(false)
+
+    init {
+        // Whoever you tag is looked for in that photo, including tags from before this was possible.
+        viewModelScope.launch {
+            combine(store.tags, items) { tags, items -> tags to items }.conflate().collect { (tags, items) ->
+                val photos = items.associateBy { it.id }
+                if (tags.none { !it.looked && photos[it.mediaId]?.isVideo == false }) return@collect
+                finding.value = true
+                try {
+                    finder.find(photos, app.settings.settings.first().faceMatch)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("SwipeClean", "Searching tagged photos failed", e)
+                } finally {
+                    finding.value = false
+                }
+            }
+        }
+    }
+
+    fun findAgain(person: Long) = edit { store.lookAgain(person) }
+    fun setFavourite(person: Long, favourite: Boolean) = edit { store.setFavourite(person, favourite) }
 
     fun crop(face: FaceRef): File = store.crop(face.crop)
 

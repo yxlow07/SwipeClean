@@ -1,6 +1,7 @@
 package app.swipeclean.core.faces
 
 import java.io.File
+import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.flow.first
@@ -13,6 +14,12 @@ const val LISTED_FACES = 3
 private const val CHUNK = 500
 /** Embedding values are stored as one byte each; none comes near 1/4. */
 private const val STEPS = 500f
+
+/**
+ * Found only by searching a photo for someone: too faint or small to judge other faces by,
+ * or it would draw strangers in.
+ */
+private val Face.weak get() = score < MIN_SCORE || size < MIN_FACE / NORMAL_LOOK_PX
 
 /** A quarter of the size of floats, which for tens of thousands of faces matters. */
 fun FloatArray.toBytes(): ByteArray =
@@ -76,6 +83,81 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         change(personId) { it.copy(hidden = hidden) }
     }
 
+    suspend fun setFavourite(personId: Long, favourite: Boolean) = editing {
+        dao.lock(listOf(personId))
+        change(personId) { it.copy(favourite = favourite) }
+    }
+
+    /** Searches the photos someone is tagged in once more. */
+    suspend fun lookAgain(personId: Long) = lock.withLock { dao.lookAgain(personId) }
+
+    /**
+     * For a photo you said [personId] is in: gives them the face there that looks most like
+     * theirs, either one already known that nobody has claimed, or one of [found] by a harder look.
+     */
+    suspend fun claim(
+        mediaId: Long,
+        personId: Long,
+        found: List<FoundFace>,
+        atLeast: Float,
+        savePicture: (FoundFace, File) -> Unit,
+    ) = lock.withLock {
+        // You may have changed your mind while the photo was being searched.
+        val tags = dao.tags().filter { it.mediaId == mediaId }
+        if (tags.none { it.personId == personId }) return@withLock
+        val there = dao.facesOf(mediaId)
+        dao.markLooked(mediaId, personId)
+        if (there.any { it.personId == personId }) return@withLock
+
+        val named = dao.people().filter { it.name != null }.mapTo(HashSet()) { it.id }
+        val rejected = dao.rejections().filter { it.personId == personId }.mapTo(HashSet()) { it.faceId }
+        val free = there.filter { !it.byHand && it.personId !in named && it.id !in rejected }
+        val fresh = found.filter { face -> there.none { overlap(it, face) > 0.5f } }
+        // Each either a face already there or a new one.
+        val candidates: List<Pair<Face?, FoundFace?>> = free.map { it to null } + fresh.map { null to it }
+        fun vector(candidate: Pair<Face?, FoundFace?>) =
+            candidate.first?.embedding?.toVector() ?: candidate.second!!.embedding
+
+        val known = dao.facesFor(personId).filterNot { it.weak }
+            .map { FaceVector(it.id, it.embedding.toVector(), current = personId) }
+        val best = if (known.isNotEmpty()) {
+            val matcher = Matcher(known)
+            candidates.maxByOrNull { matcher.closest(vector(it)) }?.takeIf { matcher.closest(vector(it)) >= atLeast }
+        } else {
+            // Nothing to compare with: only when there is no doubt who is meant.
+            val others = tags.map { it.personId }.filter { other -> other != personId && there.none { it.personId == other } }
+            candidates.singleOrNull()?.takeIf { (face, new) ->
+                others.isEmpty() && face?.weak != true && (new == null || new.score >= MIN_SCORE)
+            }
+        } ?: return@withLock
+
+        val (face, new) = best
+        if (face != null) {
+            dao.assign(listOf(face.id), personId, byHand = true)
+        } else if (new != null) {
+            val name = "${UUID.randomUUID()}.jpg"
+            savePicture(new, crop(name))
+            dao.insert(
+                Face(
+                    mediaId = mediaId,
+                    left = new.left,
+                    top = new.top,
+                    right = new.right,
+                    bottom = new.bottom,
+                    score = new.score,
+                    size = new.size,
+                    embedding = new.embedding.toBytes(),
+                    personId = personId,
+                    crop = name,
+                    byHand = true,
+                ),
+            )
+        }
+        dao.prunePeople()
+        number()
+        edits++
+    }
+
     suspend fun setCover(personId: Long, faceId: Long) = editing { change(personId) { it.copy(coverFaceId = faceId) } }
 
     /** Every face of [from] becomes [into]'s, who keeps their own name if they have one. */
@@ -88,7 +170,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             dao.unreject(it, into)
         }
         val old = dao.people().firstOrNull { it.id == from }
-        change(into) { it.copy(name = it.name ?: old?.name) }
+        change(into) { it.copy(name = it.name ?: old?.name, favourite = it.favourite || old?.favourite == true) }
         dao.moveTags(from, into)
         dao.dropTagsOf(from)
         dao.deletePerson(from)
@@ -193,7 +275,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** Everyone's faces in the form grouping needs. Call while [writing]. */
     suspend fun vectors(): List<FaceVector> {
         val rejected = dao.rejections().groupBy({ it.faceId }, { it.personId })
-        return dao.faces().map { face ->
+        return dao.faces().filterNot { it.weak }.map { face ->
             FaceVector(
                 id = face.id,
                 vector = face.embedding.toVector(),

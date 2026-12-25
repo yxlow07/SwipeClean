@@ -1,25 +1,9 @@
 package app.swipeclean.feature.people
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import kotlin.math.roundToInt
-import app.swipeclean.feature.grid.selectByDrag
-import androidx.compose.ui.unit.toIntRect
-import androidx.compose.ui.unit.round
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.alpha
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,11 +23,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,12 +40,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.toIntRect
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.ScanState
 import app.swipeclean.core.media.Album
@@ -65,6 +64,7 @@ import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.media.thumbnail
 import app.swipeclean.feature.grid.edgeScroll
 import app.swipeclean.feature.grid.pinchColumns
+import app.swipeclean.feature.grid.selectByDrag
 import app.swipeclean.ui.component.ContextMenu
 import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.Message
@@ -80,9 +80,12 @@ import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Merge
 import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Star
 import com.composeunstyled.Text
+import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
 import java.io.File
+import kotlin.math.roundToInt
 
 private val PEOPLE_COLUMNS = 2..5
 private val GHOST = 88.dp
@@ -142,6 +145,25 @@ fun AlbumPicker(
     }
 }
 
+/** A small star in the corner of a face. Filled in with colour when they are a favourite. */
+@Composable
+fun FavouriteStar(favourite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = Theme.colors
+    UnstyledButton(
+        onClick = onClick,
+        modifier = modifier.size(32.dp).clip(CircleShape)
+            .background(if (favourite) colors.accent else colors.background.copy(alpha = 0.85f)),
+        indication = LocalIndication.current,
+    ) {
+        UnstyledIcon(
+            Lucide.Star,
+            contentDescription = if (favourite) "Remove from favourites" else "Add to favourites",
+            modifier = Modifier.size(18.dp),
+            tint = if (favourite) colors.onAccent else colors.muted,
+        )
+    }
+}
+
 @Composable
 fun PeopleScreen(
     people: List<PersonInfo>?,
@@ -151,6 +173,7 @@ fun PeopleScreen(
     onRename: (Long, String) -> Unit,
     onMerge: (from: Long, into: Long) -> Unit,
     onHide: (Long, Boolean) -> Unit,
+    onFavourite: (Long, Boolean) -> Unit,
     onChooseAlbums: () -> Unit,
     onNameFaces: () -> Unit,
     modifier: Modifier = Modifier,
@@ -180,6 +203,7 @@ fun PeopleScreen(
     // The gesture handlers live as long as the grid, so they read through this.
     val everyone by rememberUpdatedState(all)
     val open by rememberUpdatedState(onOpen)
+    val favourite by rememberUpdatedState(onFavourite)
 
     /** Whose tile is under [point]. Section titles have text for keys, so they are passed over. */
     fun personAt(point: Offset): PersonInfo? {
@@ -210,14 +234,21 @@ fun PeopleScreen(
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AsyncImage(
-                model = person.picture(crop),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface)
-                    .border(3.dp, if (over?.id == person.id) Theme.colors.accent else Color.Transparent, CircleShape)
-                    .alpha(if (held == person.id && moved) 0.35f else 1f),
-            )
+            Box {
+                AsyncImage(
+                    model = person.picture(crop),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface)
+                        .border(3.dp, if (over?.id == person.id) Theme.colors.accent else Color.Transparent, CircleShape)
+                        .alpha(if (held == person.id && moved) 0.35f else 1f),
+                )
+                FavouriteStar(
+                    person.person.favourite,
+                    { onFavourite(person.id, !person.person.favourite) },
+                    Modifier.align(Alignment.BottomEnd),
+                )
+            }
             Text(person.label, style = Type.body, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
             Text(photoCount(person.photos.size), style = Type.label, color = Theme.colors.muted, maxLines = 1)
         }
@@ -246,6 +277,12 @@ fun PeopleScreen(
                     .pinchColumns { step -> columns = (count + step).coerceIn(PEOPLE_COLUMNS) }
                     .selectByDrag(
                         onTap = { point -> personAt(point)?.let(open) },
+                        onDoubleTap = { point ->
+                            personAt(point)?.let {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                favourite(it.id, !it.person.favourite)
+                            }
+                        },
                         onStart = { point ->
                             personAt(point)?.let {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -311,6 +348,9 @@ fun PeopleScreen(
                 all.firstOrNull { it.id == id }?.let { person ->
                     ContextMenu(
                         listOf(
+                            MenuAction(if (person.person.favourite) "Unfavourite" else "Favourite", Lucide.Star) {
+                                onFavourite(person.id, !person.person.favourite)
+                            },
                             MenuAction("Rename", Lucide.Pencil) { renaming = person },
                             MenuAction("Merge with…", Lucide.Merge) { merging = person },
                             if (person.person.hidden) MenuAction("Show again", Lucide.Eye) { onHide(person.id, false) }
