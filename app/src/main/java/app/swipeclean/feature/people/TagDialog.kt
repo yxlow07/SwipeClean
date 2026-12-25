@@ -1,5 +1,6 @@
 package app.swipeclean.feature.people
 
+import app.swipeclean.ui.component.Panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement

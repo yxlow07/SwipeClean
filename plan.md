@@ -169,7 +169,7 @@ Albums                  Album grid              Viewer
 
 Similar                                   Bin
 +--------------------------------------+  +----------------------------+
-| 6 alike, 18 MB                       |  | Bin, 214 MB     Empty bin  |
+| 6 alike, 18 MB                       |  | Bin, 214 MB     Delete all  |
 | [keep*] [ x ] [ x ] [ x ] [ x ] [ x ]|  | +----+ +----+ +----+       |
 | Select the rest                      |  | +----+ +----+ +----+       |
 | ------------------------------------ |  | 14 days 14 days 3 days     |
