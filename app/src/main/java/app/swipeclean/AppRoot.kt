@@ -3,6 +3,7 @@ package app.swipeclean
 import android.Manifest
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.PeopleViewModel
+import app.swipeclean.feature.people.NamingScreen
 import app.swipeclean.feature.people.PeopleScreen
 import app.swipeclean.feature.people.AlbumPicker
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +79,9 @@ data object PeopleKey : NavKey
 
 @Serializable
 data class PersonKey(val personId: Long) : NavKey
+
+@Serializable
+data object NamingKey : NavKey
 
 /** The viewer, going through one person's photos. */
 @Serializable
@@ -236,6 +240,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             scan = scan,
                             crop = faces::crop,
                             onOpen = { backStack.add(PersonKey(it.id)) },
+                            onNameFaces = { backStack.add(NamingKey) },
                             onRename = faces::rename,
                             onMerge = faces::merge,
                             onHide = faces::setHidden,
@@ -245,6 +250,17 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     }
                     BottomBar(PeopleKey, ::show)
                 }
+            }
+            entry<NamingKey> {
+                val people by faces.people.collectAsStateWithLifecycle()
+                NamingScreen(
+                    people = people.orEmpty(),
+                    crop = faces::crop,
+                    onRename = faces::rename,
+                    onMerge = faces::merge,
+                    onHide = { faces.setHidden(it, true) },
+                    onBack = ::back,
+                )
             }
             entry<PersonKey> { key ->
                 val people by faces.people.collectAsStateWithLifecycle()

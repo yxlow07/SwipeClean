@@ -153,6 +153,7 @@ fun PeopleScreen(
     onMerge: (from: Long, into: Long) -> Unit,
     onHide: (Long, Boolean) -> Unit,
     onChooseAlbums: () -> Unit,
+    onNameFaces: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var columns by rememberSaveable { mutableIntStateOf(3) }
@@ -221,7 +222,10 @@ fun PeopleScreen(
     }
 
     Column(modifier.fillMaxSize()) {
-        TopBar("People") { TextAction("Albums", onChooseAlbums, filled = false) }
+        TopBar("People") {
+            if (listed.any { it.person.name == null }) TextAction("Name faces", onNameFaces, filled = false)
+            TextAction("Albums", onChooseAlbums, filled = false)
+        }
         if (scan != null) ScanProgress(scan)
         if (people != null && all.isEmpty()) {
             Message(

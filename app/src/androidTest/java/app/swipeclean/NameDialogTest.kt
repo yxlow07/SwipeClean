@@ -7,7 +7,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.Person
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import app.swipeclean.feature.people.NameDialog
+import app.swipeclean.feature.people.NamingScreen
 import app.swipeclean.feature.people.PersonInfo
 import app.swipeclean.core.data.Accent
 import app.swipeclean.core.data.ThemeMode
@@ -24,6 +27,34 @@ class NameDialogTest {
 
     private fun named(id: Long, name: String) =
         PersonInfo(Person(id, name = name), listOf(FaceRef(id, id, id, 1f, 0.2f, "none.jpg")), emptyList())
+
+    @Test
+    fun theNamingPageShowsUnnamedPeopleAndEveryName() {
+        var renamed: Pair<Long, String>? = null
+        val unnamed = PersonInfo(
+            Person(99, number = 1),
+            List(3) { FaceRef(100L + it, 100L + it, 99, 1f, 0.2f, "none.jpg") },
+            emptyList(),
+        )
+        compose.setContent {
+            AppTheme(tokensFor(ThemeMode.Dark, Accent.Cobalt)) {
+                NamingScreen(
+                    people = listOf(unnamed) + List(20) { named(it + 1L, "Person$it") },
+                    crop = { File(it.crop) },
+                    onRename = { id, name -> renamed = id to name },
+                    onMerge = { _, _ -> },
+                    onHide = {},
+                    onBack = {},
+                )
+            }
+        }
+        // Every name can be reached, not only the first few.
+        compose.onNodeWithTag("suggestions").performScrollToNode(hasText("Person19"))
+        compose.onNodeWithText("Person19").assertExists()
+        compose.onNodeWithTag("name").performTextInput("Zed")
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(99L to "Zed", renamed)
+    }
 
     @Test
     fun pickingASuggestedNameMergesWithThatPerson() {
