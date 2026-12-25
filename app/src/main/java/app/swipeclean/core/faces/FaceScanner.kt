@@ -78,10 +78,12 @@ class FaceScanner(
     private suspend fun save(photo: MediaItem, picture: Bitmap?, found: List<FoundFace>, matcher: Matcher) {
         val old = dao.facesOf(photo.id)
         val rejected = if (old.isEmpty()) emptyList() else dao.rejections()
-        val here = HashSet<Long>()
-        for (face in found) {
-            // The photo was edited: what you said about the same face still holds.
-            val before = old.firstOrNull { overlap(it, face) > 0.5f }
+        // The photo was edited: what you said about the same face still holds.
+        val faces = found.map { face -> face to old.firstOrNull { overlap(it, face) > 0.5f } }
+        // A person is in a photo once. Faces already known keep theirs, then the surest
+        // likeness chooses first, so that a look-alike cannot take someone's place.
+        val here = faces.mapNotNullTo(HashSet()) { it.second?.personId }
+        for ((face, before) in faces.sortedByDescending { matcher.closest(it.first.embedding) }) {
             val banned = rejected.filter { it.faceId == before?.id }.map { it.personId }.toSet()
             val vector = FaceVector(0, face.embedding, owner = before?.takeIf { it.byHand }?.personId, banned = banned)
             val person = if (before != null) before.personId else matcher.place(vector, here) { dao.insert(Person()) }
