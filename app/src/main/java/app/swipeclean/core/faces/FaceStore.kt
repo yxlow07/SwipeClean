@@ -93,7 +93,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
 
     /**
      * For a photo you said [personId] is in: gives them the face there that looks most like
-     * theirs, either one already known that nobody has claimed, or one of [found] by a harder look.
+     * theirs, either one of nobody you named, starred or hid, or one of [found] by a harder look.
      */
     suspend fun claim(
         mediaId: Long,
@@ -109,9 +109,10 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         dao.markLooked(mediaId, personId)
         if (there.any { it.personId == personId }) return@withLock
 
-        val named = dao.people().filter { it.name != null }.mapTo(HashSet()) { it.id }
+        // Faces in a numbered group are only the grouping's guess, even one you merged.
+        val spoken = dao.people().filter { it.name != null || it.favourite || it.hidden }.mapTo(HashSet()) { it.id }
         val rejected = dao.rejections().filter { it.personId == personId }.mapTo(HashSet()) { it.faceId }
-        val free = there.filter { !it.byHand && it.personId !in named && it.id !in rejected }
+        val free = there.filter { it.personId !in spoken && it.id !in rejected }
         val fresh = found.filter { face -> there.none { overlap(it, face) > 0.5f } }
         // Each either a face already there or a new one.
         val candidates: List<Pair<Face?, FoundFace?>> = free.map { it to null } + fresh.map { null to it }
@@ -126,9 +127,9 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         } else {
             // Nothing to compare with: only when there is no doubt who is meant.
             val others = tags.map { it.personId }.filter { other -> other != personId && there.none { it.personId == other } }
-            candidates.singleOrNull()?.takeIf { (face, new) ->
-                others.isEmpty() && face?.weak != true && (new == null || new.score >= MIN_SCORE)
-            }
+            // A faint or stray detection does not make it doubtful.
+            candidates.filter { (face, new) -> face?.weak != true && (new == null || new.score >= MIN_SCORE) }
+                .singleOrNull().takeIf { others.isEmpty() }
         } ?: return@withLock
 
         val (face, new) = best
@@ -153,6 +154,8 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                 ),
             )
         }
+        // Now there is something to compare with, so photos given up on are worth another look.
+        if (known.isEmpty()) dao.lookAgain(personId)
         dao.prunePeople()
         number()
         edits++
