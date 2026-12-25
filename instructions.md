@@ -68,3 +68,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - A hold selects; tapping more photos adds them.
 - Albums can be sorted by People, with names in small grey text under each photo.
 - On Name faces, naming the first face names the whole group; a tapped face is named alone.
+- "Delete all" and "Restore all" in the bin ask first, with a button held for 3 seconds.
