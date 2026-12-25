@@ -3,6 +3,7 @@ package app.swipeclean.core.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.core.Preferences
+import app.swipeclean.core.faces.SAME_PERSON
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -29,6 +30,9 @@ fun retentionChoices(debuggable: Boolean): List<Int> = if (debuggable) listOf(0)
 /** The smallest face shown under People, as a fraction of the photo's longer side. */
 val FACE_SIZES = 0.025f..0.15f
 
+/** How alike faces must be to count as one person: low groups more readily. */
+val FACE_MATCHES = 0.25f..0.45f
+
 data class Settings(
     val theme: ThemeMode = ThemeMode.System,
     val accent: Accent = Accent.Cobalt,
@@ -37,6 +41,7 @@ data class Settings(
     val gridColumns: Int = 3,
     val albumColumns: Int = 2,
     val minFaceSize: Float = 0.04f,
+    val faceMatch: Float = SAME_PERSON,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -48,6 +53,7 @@ private val sortKey = stringPreferencesKey("sort")
 private val columnsKey = intPreferencesKey("grid_columns")
 private val albumColumnsKey = intPreferencesKey("album_columns")
 private val faceSizeKey = floatPreferencesKey("min_face_size")
+private val faceMatchKey = floatPreferencesKey("face_match")
 private val likesKey = stringSetPreferencesKey("likes")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 
@@ -87,6 +93,7 @@ class SettingsStore(private val context: Context) {
             preferences[sortKey] = new.sort.name
             preferences[columnsKey] = new.gridColumns
             preferences[faceSizeKey] = new.minFaceSize
+            preferences[faceMatchKey] = new.faceMatch
             preferences[albumColumnsKey] = new.albumColumns
         }
     }
@@ -100,6 +107,7 @@ class SettingsStore(private val context: Context) {
             sort = preferences[sortKey].toEnum(defaults.sort),
             gridColumns = preferences[columnsKey] ?: defaults.gridColumns,
             minFaceSize = preferences[faceSizeKey] ?: defaults.minFaceSize,
+            faceMatch = preferences[faceMatchKey] ?: defaults.faceMatch,
             albumColumns = preferences[albumColumnsKey] ?: defaults.albumColumns,
         )
     }

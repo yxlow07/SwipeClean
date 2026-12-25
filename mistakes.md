@@ -72,3 +72,6 @@ Format: what happened, why, how to avoid it.
   **Avoid:** test both extremes of size.
 - Called group photos working from counts, while square tiles cropped people out of them.
   **Avoid:** look at the screen for what the user will see, with someone off-centre.
+
+- Told the user a cause for split people from reading code; the numbers showed it was the
+  threshold. **Avoid:** measure on the device (totals only) before naming a cause.

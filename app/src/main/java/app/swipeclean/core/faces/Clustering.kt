@@ -1,7 +1,10 @@
 package app.swipeclean.core.faces
 
-/** Average likeness above which faces are taken to be one person. From the model test in plan.md. */
-const val SAME_PERSON = 0.35f
+/**
+ * Average likeness above which faces are taken to be one person, unless you set it otherwise.
+ * 0.35 split many people in a real library; plan.md has the test behind this value.
+ */
+const val SAME_PERSON = 0.30f
 /** Faces this alike are kept together as one look of a person. */
 private const val SAME_LOOK = 0.55f
 

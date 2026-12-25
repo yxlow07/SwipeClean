@@ -59,3 +59,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - When anything runs on a timer, check it every 2 minutes: errors, and is the output expected.
 - A photo with several faces belongs to each of those people, unless a face is too small to
   see. The smallest size is a visual slider in Settings.
+- New photos are matched against the people already found, without reshuffling them.
+- When asked to test on the phone, do that; do not add emulator rounds first.

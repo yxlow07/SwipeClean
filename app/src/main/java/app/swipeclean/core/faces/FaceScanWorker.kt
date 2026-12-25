@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import app.swipeclean.R
 import app.swipeclean.SwipeCleanApp
@@ -51,7 +52,10 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 if (gone.isNotEmpty()) app.faces.forget(gone)
             }
             var shown = 0L
-            app.faceScanner.scan(images.filter { it.bucketId in albums }) { done, total ->
+            app.faceScanner.scan(
+                images.filter { it.bucketId in albums },
+                threshold = { app.settings.settings.first().faceMatch },
+            ) { done, total ->
                 setProgress(workDataOf(DONE to done, TOTAL to total))
                 // Android drops notification updates that come too often.
                 if (System.currentTimeMillis() - shown > 1000) {
@@ -98,6 +102,10 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<FaceScanWorker>().build(),
             )
+        }
+
+        suspend fun stop(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK).await()
         }
 
         /** Null when no scan is running or waiting. */
