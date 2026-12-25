@@ -1,7 +1,6 @@
 package app.swipeclean.feature.people
 
 import androidx.compose.foundation.background
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import app.swipeclean.feature.grid.selectByDrag
 import androidx.compose.ui.unit.toIntRect
@@ -51,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +65,7 @@ import app.swipeclean.core.faces.ScanState
 import app.swipeclean.core.media.Album
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.core.media.thumbnail
+import app.swipeclean.feature.grid.edgeScroll
 import app.swipeclean.feature.grid.pinchColumns
 import app.swipeclean.ui.component.ContextMenu
 import app.swipeclean.ui.component.MenuAction
@@ -168,7 +169,8 @@ fun PeopleScreen(
     var moved by remember { mutableStateOf(false) }
     var scrollSpeed by remember { mutableFloatStateOf(0f) }
     val grid = rememberLazyGridState()
-    val edge = with(LocalDensity.current) { 64.dp.toPx() }
+    val edge = with(LocalDensity.current) { 96.dp.toPx() }
+    val fastest = with(LocalDensity.current) { 16.dp.toPx() }
     val ghostPx = with(LocalDensity.current) { GHOST.toPx() }
     var renaming by remember { mutableStateOf<PersonInfo?>(null) }
     var merging by remember { mutableStateOf<PersonInfo?>(null) }
@@ -183,6 +185,8 @@ fun PeopleScreen(
 
     /** Whose tile is under [point]. Section titles have text for keys, so they are passed over. */
     fun personAt(point: Offset): PersonInfo? {
+        // Above or below the grid are tiles scrolled out of sight, which nobody is aiming at.
+        if (point.y < 0 || point.y > grid.layoutInfo.viewportSize.height) return null
         val target = point.round() + IntOffset(0, grid.layoutInfo.viewportStartOffset)
         val id = grid.layoutInfo.visibleItemsInfo
             .firstOrNull { it.size.toIntRect().contains(target - it.offset) }?.key
@@ -193,8 +197,8 @@ fun PeopleScreen(
     // Holding someone near the top or bottom scrolls, to reach a person further away.
     LaunchedEffect(scrollSpeed) {
         while (scrollSpeed != 0f) {
+            withFrameNanos {}
             grid.scrollBy(scrollSpeed)
-            delay(16)
         }
     }
 
@@ -256,12 +260,7 @@ fun PeopleScreen(
                             if (held != null) {
                                 finger = point
                                 if (personAt(point)?.id != held) moved = true
-                                val height = grid.layoutInfo.viewportSize.height
-                                scrollSpeed = when {
-                                    point.y < edge -> -(edge - point.y) / 4
-                                    point.y > height - edge -> (point.y - height + edge) / 4
-                                    else -> 0f
-                                }
+                                scrollSpeed = edgeScroll(point.y, grid.layoutInfo.viewportSize.height, edge, fastest)
                             }
                         },
                         onEnd = {
@@ -272,6 +271,10 @@ fun PeopleScreen(
                                 if (!moved) menu = from.id to finger.round()
                                 else if (into != null) dropped = from to into
                             }
+                            held = null
+                            scrollSpeed = 0f
+                        },
+                        onCancel = {
                             held = null
                             scrollSpeed = 0f
                         },
