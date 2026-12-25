@@ -213,7 +213,7 @@ fun PeopleScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AsyncImage(
-                model = crop(person.cover),
+                model = person.picture(crop),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface)
@@ -227,7 +227,7 @@ fun PeopleScreen(
 
     Column(modifier.fillMaxSize()) {
         TopBar("People") {
-            if (listed.any { it.person.name == null }) TextAction("Name faces", onNameFaces, filled = false)
+            if (visible.any { it.person.name == null }) TextAction("Name faces", onNameFaces, filled = false)
             TextAction("Albums", onChooseAlbums, filled = false)
         }
         if (scan != null) ScanProgress(scan)
@@ -302,7 +302,7 @@ fun PeopleScreen(
             }
             all.firstOrNull { it.id == held }?.takeIf { moved }?.let { person ->
                 AsyncImage(
-                    model = crop(person.cover),
+                    model = person.picture(crop),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

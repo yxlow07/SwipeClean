@@ -1,5 +1,6 @@
 package app.swipeclean.feature.grid
 
+import com.composables.icons.lucide.UserPlus
 import androidx.activity.compose.BackHandler
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Share2
@@ -58,6 +59,7 @@ fun GridScreen(
     onUndo: () -> Unit,
     onFindSimilar: () -> Unit,
     onLike: (List<MediaItem>) -> Unit,
+    onTag: (List<MediaItem>) -> Unit,
     /** Set while photos are still being looked at. */
     status: String?,
     onBack: () -> Unit,
@@ -123,6 +125,7 @@ fun GridScreen(
                         if (chosen.size == 1) add(MenuAction("Open", Lucide.Maximize2) { onOpen(chosen.single()) })
                         if (fresh) add(MenuAction("Select", Lucide.Check) { selected = chosen.mapTo(HashSet()) { it.id } })
                         add(MenuAction("Like", Lucide.Heart, onClick = act(onLike)))
+                        add(MenuAction("Tag people", Lucide.UserPlus, onClick = act(onTag)))
                         add(MenuAction("Share", Lucide.Share2, onClick = act { context.share(it) }))
                         add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = act(onBin)))
                     },

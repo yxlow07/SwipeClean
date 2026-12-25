@@ -38,6 +38,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
 
     val people = dao.observePeople()
     val faces = dao.observeFaces()
+    val tags = dao.observeTags()
 
     /** The small square picture of one face. */
     fun crop(name: String): File = File(crops.apply { mkdirs() }, name)
@@ -46,6 +47,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
 
     /** Forgets every face, person and correction. The photos themselves are not touched. */
     suspend fun clear() = lock.withLock {
+        dao.clearTags()
         dao.clearRejections()
         dao.clearFaces()
         dao.clearScans()
@@ -87,6 +89,8 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         }
         val old = dao.people().firstOrNull { it.id == from }
         change(into) { it.copy(name = it.name ?: old?.name) }
+        dao.moveTags(from, into)
+        dao.dropTagsOf(from)
         dao.deletePerson(from)
     }
 
@@ -106,11 +110,39 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     }
 
     /** "Not this person": they go to someone of their own, and are never put back. */
-    suspend fun remove(faceIds: List<Long>, from: Long) = editing {
+    suspend fun remove(faceIds: List<Long>, from: Long) = editing { takeAway(faceIds, from) }
+
+    private suspend fun takeAway(faceIds: List<Long>, from: Long) {
         dao.lock(listOf(from))
         dao.reject(faceIds.map { Rejection(it, from) })
         val other = dao.insert(Person())
         faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = false) }
+    }
+
+    /** Says [personId] is in these photos, whether or not a face of theirs was found there. */
+    suspend fun tag(mediaIds: List<Long>, personId: Long) = editing { addTags(mediaIds, personId) }
+
+    /** Tags whoever has this name, making them if nobody does. */
+    suspend fun tagName(mediaIds: List<Long>, name: String) = editing {
+        val wanted = name.trim()
+        if (wanted.isEmpty()) return@editing
+        val person = dao.people().firstOrNull { it.name.equals(wanted, ignoreCase = true) }?.id
+            ?: dao.insert(Person(name = wanted))
+        addTags(mediaIds, person)
+    }
+
+    private suspend fun addTags(mediaIds: List<Long>, personId: Long) {
+        // Who they are is now your word, which regrouping leaves alone.
+        dao.lock(listOf(personId))
+        dao.tag(mediaIds.map { Tag(it, personId) })
+    }
+
+    /** They are not in these photos: tags go, and so does any face found for them there. */
+    suspend fun untag(mediaIds: List<Long>, personId: Long) = editing {
+        mediaIds.chunked(CHUNK).forEach { dao.untag(it, personId) }
+        val there = mediaIds.toHashSet()
+        val found = dao.faces().filter { it.personId == personId && it.mediaId in there }.map { it.id }
+        if (found.isNotEmpty()) takeAway(found, personId)
     }
 
     /** Forgets faces of photos that no longer exist anywhere on the phone. */
@@ -122,7 +154,10 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             dao.deleteFaces(it)
             dao.deleteRejections(it)
         }
-        mediaIds.chunked(CHUNK).forEach { dao.deleteScans(it) }
+        mediaIds.chunked(CHUNK).forEach {
+            dao.deleteScans(it)
+            dao.deleteTags(it)
+        }
         names.forEach { crop(it).delete() }
     }
 

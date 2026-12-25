@@ -73,6 +73,28 @@ class FaceStoreTest {
     }
 
     @Test
+    fun tagsFollowTheirPersonAndNamesAreNotDoubled() = runBlocking {
+        store.tagName(listOf(1L, 2L), "Ann")
+        store.tagName(listOf(3L), "ann ")
+        store.tagName(listOf(3L), "Bob")
+        val (ann, bob) = dao.people().sortedBy { it.id }.map { it.id }
+        assertEquals(listOf(1L, 2L, 3L), dao.tags().filter { it.personId == ann }.map { it.mediaId }.sorted())
+        regroup()
+        assertEquals(2, dao.people().size)
+
+        store.merge(bob, ann)
+        assertEquals(3, dao.tags().size)
+        assertEquals(listOf(ann), dao.people().map { it.id })
+
+        // Taking someone out of a photo removes the face found for them there too.
+        val found = face(7.0, ann)
+        store.tag(listOf(7L), ann)
+        store.untag(listOf(7L, 1L), ann)
+        assertNotEquals(ann, who(found))
+        assertEquals(listOf(2L, 3L), dao.tags().map { it.mediaId }.sorted())
+    }
+
+    @Test
     fun aFullGroupingRunsOnlyWhenOwed() = runBlocking {
         store.forgetGrouping()
         val first = face(0.0, dao.insert(Person()))

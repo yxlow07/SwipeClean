@@ -47,7 +47,7 @@ fun NamingScreen(
     modifier: Modifier = Modifier,
 ) {
     var skipped by rememberSaveable { mutableStateOf(longArrayOf()) }
-    val unnamed = people.filter { it.listed && !it.person.hidden && it.person.name == null }
+    val unnamed = people.filter { !it.person.hidden && it.person.name == null }
     val waiting = unnamed.filter { it.id !in skipped }
     val person = waiting.firstOrNull()
 
@@ -87,8 +87,8 @@ fun NamingScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Portrait(crop(person.cover), Modifier.width(128.dp))
-            person.faces.filter { it.id != person.cover.id }.sortedByDescending { it.score }.take(MORE_FACES)
+            Portrait(person.picture(crop), Modifier.width(128.dp))
+            person.faces.filter { it.id != person.cover?.id }.sortedByDescending { it.score }.take(MORE_FACES)
                 .forEach { Portrait(crop(it), Modifier.weight(1f, fill = false).width(56.dp)) }
         }
         Text(photoCount(person.photos.size), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -113,9 +113,9 @@ fun NamingScreen(
 }
 
 @Composable
-private fun Portrait(file: File, modifier: Modifier) {
+private fun Portrait(picture: Any, modifier: Modifier) {
     AsyncImage(
-        model = file,
+        model = picture,
         contentDescription = "Face",
         contentScale = ContentScale.Crop,
         modifier = modifier.aspectRatio(1f).clip(CircleShape).background(Theme.colors.surface),

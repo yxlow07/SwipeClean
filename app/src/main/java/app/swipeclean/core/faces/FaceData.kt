@@ -46,6 +46,10 @@ class Face(
 @Entity(tableName = "rejection", primaryKeys = ["faceId", "personId"])
 data class Rejection(val faceId: Long, val personId: Long)
 
+/** "This person is in that photo", said by you. It needs no face to have been found. */
+@Entity(tableName = "tag", primaryKeys = ["mediaId", "personId"], indices = [Index("personId")])
+data class Tag(val mediaId: Long, val personId: Long)
+
 /** A photo that has been looked at, with or without faces in it. */
 @Entity(tableName = "face_scan")
 data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
@@ -121,6 +125,31 @@ interface FaceDao {
     @Query("DELETE FROM face_scan WHERE mediaId IN (:mediaIds)")
     suspend fun deleteScans(mediaIds: List<Long>)
 
+    @Query("SELECT * FROM tag")
+    fun observeTags(): Flow<List<Tag>>
+
+    @Query("SELECT * FROM tag")
+    suspend fun tags(): List<Tag>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun tag(tags: List<Tag>)
+
+    @Query("DELETE FROM tag WHERE personId = :personId AND mediaId IN (:mediaIds)")
+    suspend fun untag(mediaIds: List<Long>, personId: Long)
+
+    /** Photos [into] is already tagged in are left for [dropTagsOf]. */
+    @Query("UPDATE OR IGNORE tag SET personId = :into WHERE personId = :from")
+    suspend fun moveTags(from: Long, into: Long)
+
+    @Query("DELETE FROM tag WHERE personId = :personId")
+    suspend fun dropTagsOf(personId: Long)
+
+    @Query("DELETE FROM tag WHERE mediaId IN (:mediaIds)")
+    suspend fun deleteTags(mediaIds: List<Long>)
+
+    @Query("DELETE FROM tag")
+    suspend fun clearTags()
+
     @Query("DELETE FROM person")
     suspend fun clearPeople()
 
@@ -139,7 +168,7 @@ interface FaceDao {
     /** Drops people nobody named or numbered once they have no faces left. */
     @Query(
         "DELETE FROM person WHERE number IS NULL AND name IS NULL AND hidden = 0 " +
-            "AND id NOT IN (SELECT personId FROM face)",
+            "AND id NOT IN (SELECT personId FROM face) AND id NOT IN (SELECT personId FROM tag)",
     )
     suspend fun prunePeople()
 }

@@ -1,5 +1,7 @@
 package app.swipeclean.feature.people
 
+import app.swipeclean.core.faces.Tag
+import app.swipeclean.core.media.thumbnail
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,16 +34,29 @@ data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: 
     val label: String get() = person.name ?: person.number?.let { "Face $it" } ?: "Unnamed"
     /** Listed on the People page; the rest wait under "Others". */
     val listed: Boolean get() = person.name != null || person.number != null
-    val cover: FaceRef get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxBy { it.score }
+    /** Null for someone you only tagged, with no face found. */
+    val cover: FaceRef? get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxByOrNull { it.score }
+    /** What stands for them: a face, or failing that one of their photos. */
+    fun picture(crop: (FaceRef) -> File): Any = cover?.let(crop) ?: photos.first().thumbnail
 }
 
 /** Largest first. People with nothing left to show are left out. */
-fun peopleOf(people: List<Person>, faces: List<FaceRef>, items: List<MediaItem>, minSize: Float): List<PersonInfo> {
+fun peopleOf(
+    people: List<Person>,
+    faces: List<FaceRef>,
+    items: List<MediaItem>,
+    minSize: Float,
+    tags: List<Tag>,
+): List<PersonInfo> {
     val byId = items.associateBy { it.id }
     val grouped = faces.filter { it.size >= minSize && it.mediaId in byId }.groupBy { it.personId }
+    // The size slider is about faces found, not about what you said.
+    val tagged = tags.groupBy({ it.personId }, { it.mediaId })
     return people.mapNotNull { person ->
-        val mine = grouped[person.id] ?: return@mapNotNull null
-        val photos = mine.map { it.mediaId }.distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
+        val mine = grouped[person.id].orEmpty()
+        val photos = (mine.map { it.mediaId } + tagged[person.id].orEmpty())
+            .distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
+        if (photos.isEmpty()) return@mapNotNull null
         PersonInfo(person, mine, photos)
     }.sortedByDescending { it.photos.size }
 }
@@ -63,6 +78,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         },
         items,
         app.settings.settings.map { it.minFaceSize }.distinctUntilChanged(),
+        store.tags,
         ::peopleOf,
     )
         .flowOn(Dispatchers.Default)
@@ -113,6 +129,10 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
             store.clear()
         }
     }
+
+    fun tag(photos: List<Long>, person: Long) = edit { store.tag(photos, person) }
+    fun tagName(photos: List<Long>, name: String) = edit { store.tagName(photos, name) }
+    fun untag(photos: List<Long>, person: Long) = edit { store.untag(photos, person) }
 
     fun rename(person: Long, name: String) = edit { store.rename(person, name) }
     fun merge(from: Long, into: Long) = edit { store.merge(from, into) }

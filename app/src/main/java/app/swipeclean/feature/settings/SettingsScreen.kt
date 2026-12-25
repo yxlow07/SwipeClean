@@ -209,7 +209,7 @@ private fun ResetPeople(onReset: () -> Unit) {
         Text(
             when {
                 done -> "Cleared. Open People to choose albums and scan again."
-                asking -> "Every group, name and correction will be erased. Your photos stay."
+                asking -> "Every group, name, tag and correction will be erased. Your photos stay."
                 else -> "Forget the faces found so far and scan again."
             },
             color = if (asking) Theme.colors.bin else Theme.colors.muted,

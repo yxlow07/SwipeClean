@@ -63,3 +63,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - When asked to test on the phone, do that; do not add emulator rounds first.
 - Merge picker is a grid of faces; holding a face and dragging it onto another merges them, after asking.
 - People has a "Name faces" page for naming unnamed faces one at a time; name suggestions scroll.
+- Photos can be tagged with people, several at once, from the viewer or a hold menu. "Name faces" covers Others too.
