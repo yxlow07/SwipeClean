@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,8 @@ private const val CAPTIONED_RATIO = 0.82f
 fun GridScreen(
     title: String,
     photos: List<MediaItem>,
-    sort: SortOrder,
+    /** Null where the order is not yours to choose. */
+    sort: SortOrder?,
     columns: Int,
     scrollTo: Long?,
     canUndo: Boolean,
@@ -65,7 +67,7 @@ fun GridScreen(
     onOpen: (MediaItem) -> Unit,
     onBin: (List<MediaItem>) -> Unit,
     onUndo: () -> Unit,
-    onFindSimilar: () -> Unit,
+    onFindSimilar: (() -> Unit)?,
     onLike: (List<MediaItem>) -> Unit,
     onTag: (List<MediaItem>) -> Unit,
     /** Set while photos are still being looked at. */
@@ -74,8 +76,19 @@ fun GridScreen(
     captions: Map<Long, String>? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** In place of the title bar, while nothing is selected. */
+    header: (@Composable () -> Unit)? = null,
+    /** Shown where the photos would be when there are none. */
+    empty: @Composable () -> Unit = {},
+    /** The grid returns to the top when this changes. */
+    toTopOn: String = "",
 ) {
     val state = rememberLazyGridState()
+    var shown by rememberSaveable { mutableStateOf(toTopOn) }
+    LaunchedEffect(toTopOn) {
+        if (toTopOn != shown) state.scrollToItem(0)
+        shown = toTopOn
+    }
     // Coming back from the viewer: bring the photo you were looking at into view.
     LaunchedEffect(Unit) {
         val index = photos.indexOfFirst { it.id == scrollTo }
@@ -96,17 +109,21 @@ fun GridScreen(
         if (selecting) {
             val bytes = photos.sumOf { if (it.id in selected) it.sizeBytes else 0L }
             TopBar("${selected.size} selected", subtitle = formatSize(bytes), onBack = { selected = emptySet() })
+        } else if (header != null) {
+            header()
         } else {
             TopBar(title, subtitle = status ?: itemCount(photos.size, photos.any { it.isVideo }), onBack = onBack) {
                 if (canUndo) TextAction("Undo", onUndo, filled = false)
-                TextAction("Find similar", onFindSimilar, filled = false)
+                if (onFindSimilar != null) TextAction("Find similar", onFindSimilar, filled = false)
             }
         }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SortOrder.entries.forEach { order -> Choice(order.label, order == sort) { onSort(order) } }
+        if (sort != null) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SortOrder.entries.forEach { order -> Choice(order.label, order == sort) { onSort(order) } }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             SelectableGrid(
@@ -137,6 +154,7 @@ fun GridScreen(
                     }
                 }
             }
+            if (photos.isEmpty()) empty()
             menu?.takeIf { selecting }?.let { at ->
                 val chosen = photos.filter { it.id in selected }
                 fun act(run: (List<MediaItem>) -> Unit) = {

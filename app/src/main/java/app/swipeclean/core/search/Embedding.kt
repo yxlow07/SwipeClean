@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 /** One byte a value. None comes near 127/300 often enough to matter, and results are unchanged. */
 private const val STEPS = 300f
 
-private fun FloatArray.unit(): FloatArray {
+internal fun FloatArray.unit(): FloatArray {
     var sum = 0f
     for (v in this) sum += v * v
     val length = sqrt(sum)

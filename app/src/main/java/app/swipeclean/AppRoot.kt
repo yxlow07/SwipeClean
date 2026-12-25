@@ -9,6 +9,9 @@ import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.PeopleViewModel
 import app.swipeclean.feature.search.IndexSection
 import app.swipeclean.feature.search.IndexViewModel
+import app.swipeclean.feature.search.SearchBar
+import app.swipeclean.feature.search.SearchScreen
+import app.swipeclean.feature.search.SearchViewModel
 import app.swipeclean.feature.people.NamingScreen
 import app.swipeclean.feature.people.PeopleScreen
 import app.swipeclean.feature.people.AlbumPicker
@@ -101,6 +104,12 @@ data object SettingsKey : NavKey
 data class SimilarKey(val bucketId: Long?) : NavKey
 
 @Serializable
+data object SearchKey : NavKey
+
+@Serializable
+data class SearchViewerKey(val photoId: Long) : NavKey
+
+@Serializable
 data class ViewerKey(val bucketId: Long, val photoId: Long) : NavKey
 
 @Composable
@@ -122,6 +131,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     val faces: PeopleViewModel = viewModel()
     // Made here so that new photos are indexed whenever the app opens.
     val index: IndexViewModel = viewModel()
+    val search: SearchViewModel = viewModel()
     // The photos being tagged, while the sheet for that is open.
     var tagging by rememberSaveable { mutableStateOf<LongArray?>(null) }
     fun tag(photos: List<MediaItem>) {
@@ -149,7 +159,10 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     @Composable
     fun inOrder(album: List<MediaItem>, names: Map<Long, String>): List<MediaItem> =
         if (settings.sort != SortOrder.Person) album else remember(album, names) { album.byPerson(names) }
-    LaunchedEffect(library.items) { faces.show(library.items) }
+    LaunchedEffect(library.items) {
+        faces.show(library.items)
+        search.show(library.items)
+    }
     // Asked when a scan starts, for its progress notification. The scan runs either way.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -198,6 +211,10 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         IconAction(Lucide.Settings, "Settings", { backStack.add(SettingsKey) })
                     }
                     if (access == PhotoAccess.Selected) SelectedOnlyNotice(model::refreshAccess)
+                    SearchBar({
+                        search.clear()
+                        backStack.add(SearchKey)
+                    })
                     if (!library.loading && library.albums.isEmpty()) {
                         Message("No photos yet", "Photos you take or save will show up here as albums.", Modifier.weight(1f))
                     } else {
@@ -295,6 +312,49 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         )
                     }
                     BottomBar(PeopleKey, ::show)
+                }
+            }
+            entry<SearchKey> {
+                val people by faces.people.collectAsStateWithLifecycle()
+                val results by search.results.collectAsStateWithLifecycle()
+                val indexing by index.state.collectAsStateWithLifecycle()
+                LaunchedEffect(people) { search.showPeople(people) }
+                LaunchedEffect(indexing.looked, indexing.read) { search.load() }
+                SearchScreen(
+                    search = search,
+                    results = results,
+                    people = people.orEmpty(),
+                    crop = faces::crop,
+                    indexed = indexing.looked,
+                    columns = settings.gridColumns,
+                    scrollTo = model.lastViewedId,
+                    canUndo = model.canUndo,
+                    onColumns = { columns -> model.update { it.copy(gridColumns = columns) } },
+                    onOpen = { backStack.add(SearchViewerKey(it.id)) },
+                    onBin = model::binAll,
+                    onUndo = { model.undo() },
+                    onLike = model::like,
+                    onTag = ::tag,
+                    onBack = ::back,
+                )
+            }
+            entry<SearchViewerKey> { key ->
+                val results by search.results.collectAsStateWithLifecycle()
+                val liked by model.liked.collectAsStateWithLifecycle()
+                if (results.photos.isNotEmpty()) {
+                    ViewerScreen(
+                        namesOf = namesOf(),
+                        onTag = { tag(listOf(it)) },
+                        photos = results.photos,
+                        startId = key.photoId,
+                        canUndo = model.canUndo,
+                        onBin = model::bin,
+                        liked = liked,
+                        onLike = model::toggleLike,
+                        onUndo = model::undo,
+                        onViewed = { model.lastViewedId = it },
+                        onClose = ::back,
+                    )
                 }
             }
             entry<NamingKey> {
@@ -474,7 +534,7 @@ private fun quickFade() = fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(
 
 private const val FADE_MILLIS = 150
 
-private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey || this is PersonKey
+private val NavKey.holdsStagedPhotos get() = this is GridKey || this is SimilarKey || this is PersonKey || this is SearchKey
 
 /** The photos of an album in the chosen order, or null while they are being sorted. */
 @Composable
