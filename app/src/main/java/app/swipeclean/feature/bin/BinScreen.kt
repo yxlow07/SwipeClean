@@ -1,5 +1,7 @@
 package app.swipeclean.feature.bin
 
+import app.swipeclean.ui.component.HoldButton
+import app.swipeclean.ui.component.Panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,8 @@ fun BinScreen(
     var picked by remember { mutableStateOf(emptySet<Long>()) }
     // With media management on, Android no longer asks, so deleting takes two taps here.
     var confirming by remember { mutableStateOf(false) }
+    // Acting on the whole bin asks first: true to delete, false to restore.
+    var askingAll by remember { mutableStateOf<Boolean?>(null) }
     val present = photos.mapTo(HashSet()) { it.photo.id }
     val selected = picked.filterTo(HashSet()) { it in present }
     // With nothing selected, the actions apply to the whole bin.
@@ -129,15 +133,45 @@ fun BinScreen(
                     color = Theme.colors.bin,
                 )
             } else {
-                TextAction(if (selected.isEmpty()) "Restore all" else "Restore ${selected.size}", { onRestore(target) }, filled = false)
+                TextAction(
+                    if (selected.isEmpty()) "Restore all" else "Restore ${selected.size}",
+                    { if (selected.isEmpty()) askingAll = false else onRestore(target) },
+                    filled = false,
+                )
                 if (deletable.isNotEmpty()) {
                     TextAction(
-                        if (selected.isEmpty()) "Empty bin" else "Delete ${deletable.size}",
-                        { if (canManageMedia) confirming = true else onDelete(deletable) },
+                        if (selected.isEmpty()) "Delete all" else "Delete ${deletable.size}",
+                        {
+                            when {
+                                selected.isEmpty() -> askingAll = true
+                                canManageMedia -> confirming = true
+                                else -> onDelete(deletable)
+                            }
+                        },
                         color = Theme.colors.bin,
                     )
                 }
             }
+        }
+    }
+    askingAll?.let { delete ->
+        val ids = if (delete) deletable else present
+        val what = photoCount(ids.size)
+        Panel(if (delete) "Delete $what for good?" else "Restore $what?", { askingAll = null }) {
+            Text(
+                if (delete) "They cannot be brought back." else "They go back to where they were.",
+                style = Type.label,
+                color = Theme.colors.muted,
+            )
+            HoldButton(
+                label = if (delete) "Hold to delete all" else "Hold to restore all",
+                color = if (delete) Theme.colors.bin else Theme.colors.accent,
+                onHeld = {
+                    askingAll = null
+                    if (delete) onDelete(ids) else onRestore(ids)
+                },
+            )
+            TextAction("Cancel", { askingAll = null }, filled = false)
         }
     }
 }

@@ -1,5 +1,6 @@
 package app.swipeclean.feature.people
 
+import app.swipeclean.ui.component.Panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,19 +50,6 @@ import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import java.io.File
-
-@Composable
-internal fun Panel(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(controlShape).background(Theme.colors.surface).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(title, style = Type.title)
-            content()
-        }
-    }
-}
 
 /**
  * Names a person. Names already given are suggested as you type; using one someone else has
