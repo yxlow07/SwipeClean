@@ -232,6 +232,35 @@ class FaceStoreTest {
     }
 
     @Test
+    fun someoneNewGetsTheOneClearFaceAndOtherPhotosAreLookedAtAgain() = runBlocking {
+        store.tagName(listOf(98L, 99L), "Cat")
+        val cat = dao.people().single().id
+        // Nothing to compare with and two clear faces: left alone.
+        claim(98L, cat, found(0.0, score = 0.9f), found(90.0, score = 0.9f))
+        assertEquals(0, dao.facesOf(98L).size)
+        // One clear face beside a faint one is not in doubt.
+        claim(99L, cat, found(45.0, score = 0.9f, size = 0.2f), found(120.0, score = 0.5f))
+        assertEquals(cat, dao.facesOf(99L).single().personId)
+        assertEquals(false, dao.tags().single { it.mediaId == 98L }.looked)
+    }
+
+    @Test
+    fun aMergedNumberedGroupCanBeClaimedButAStarredOneCannot() = runBlocking {
+        val ann = ann()
+        val merged = dao.insert(Person())
+        val starred = dao.insert(Person())
+        val first = face(20.0, merged)
+        val second = face(25.0, starred)
+        dao.lock(listOf(merged))
+        store.setFavourite(starred, true)
+        store.tag(listOf(20L, 25L), ann)
+        claim(20L, ann)
+        claim(25L, ann)
+        assertEquals(ann, who(first))
+        assertEquals(starred, who(second))
+    }
+
+    @Test
     fun aFavouriteStaysOneThroughAMerge() = runBlocking {
         val ann = ann()
         val other = dao.insert(Person())

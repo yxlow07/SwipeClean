@@ -1,12 +1,12 @@
 package app.swipeclean.feature.people
 
-import com.composables.icons.lucide.UserPlus
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,6 +45,7 @@ import com.composables.icons.lucide.Maximize2
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserMinus
+import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.Users
 import java.io.File
 
@@ -130,12 +131,15 @@ fun PersonScreen(
         } else {
             TopBar(person.label, subtitle = photoCount(person.photos.size), onBack = onBack) {
                 if (canUndo) TextAction("Undo", onUndo, filled = false)
-                FavouriteStar(person.person.favourite, { onFavourite(!person.person.favourite) })
                 TextAction("Rename", { renaming = true }, filled = false)
                 TextAction("Merge", { merging = true }, filled = false)
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Choice("Photos", !faceMode) {
                 faceMode = false
                 selected = emptySet()
@@ -150,6 +154,9 @@ fun PersonScreen(
             } else if (tagOnly(entries).isNotEmpty()) {
                 TextAction("Find face", onFind, filled = false)
             }
+            // Here and not in the top bar, which the name needs.
+            Spacer(Modifier.weight(1f))
+            FavouriteStar(person.person.favourite, { onFavourite(!person.person.favourite) })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             SelectableGrid(
