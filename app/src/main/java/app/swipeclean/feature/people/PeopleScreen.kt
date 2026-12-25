@@ -328,6 +328,7 @@ fun PeopleScreen(
         NameDialog(
             current = person.person.name.orEmpty(),
             others = all.filter { it.id != person.id },
+            crop = crop,
             onDismiss = { renaming = null },
             onName = { onRename(person.id, it) },
             onMerge = { onMerge(person.id, it.id) },

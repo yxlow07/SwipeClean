@@ -46,6 +46,8 @@ import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import java.io.File
 
+private const val SUGGESTIONS = 4
+
 @Composable
 private fun Panel(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
@@ -60,12 +62,14 @@ private fun Panel(title: String, onDismiss: () -> Unit, content: @Composable () 
 }
 
 /**
- * Names a person. Typing a name someone else already has offers to make them one person.
+ * Names a person. Names already given are suggested as you type; using one someone else has
+ * makes the two one person.
  */
 @Composable
 fun NameDialog(
     current: String,
     others: List<PersonInfo>,
+    crop: (FaceRef) -> File,
     onDismiss: () -> Unit,
     onName: (String) -> Unit,
     onMerge: (PersonInfo) -> Unit,
@@ -96,6 +100,30 @@ fun NameDialog(
                 .padding(14.dp),
         )
         LaunchedEffect(Unit) { focus.requestFocus() }
+        if (same == null) {
+            // Names starting with what you typed come first.
+            others.filter { it.person.name?.contains(name, ignoreCase = true) == true }
+                .sortedByDescending { it.person.name!!.startsWith(name, ignoreCase = true) }
+                .take(SUGGESTIONS)
+                .forEach { person ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                            val full = person.person.name!!
+                            value = TextFieldValue(full, TextRange(full.length))
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = crop(person.cover),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(40.dp).aspectRatio(1f).clip(CircleShape),
+                        )
+                        Text(person.label, style = Type.body, maxLines = 1)
+                    }
+                }
+        }
         if (same != null) Text("Someone is already called ${same.label}. Saving merges the two.", style = Type.label)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextAction("Cancel", onDismiss, filled = false)
