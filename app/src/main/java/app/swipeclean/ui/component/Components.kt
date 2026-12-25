@@ -132,13 +132,14 @@ fun TextAction(
     }
 }
 
-/** A selectable option, used for sort orders and settings. */
+/** A selectable option, used for sort orders, settings and the tabs. With an [icon], [label] is only read aloud. */
 @Composable
 fun Choice(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
     padding: Dp = 14.dp,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val colors = Theme.colors
@@ -151,7 +152,12 @@ fun Choice(
         contentPadding = PaddingValues(horizontal = padding, vertical = 8.dp),
         indication = LocalIndication.current,
     ) {
-        Text(label, style = Type.label, color = if (selected) colors.background else colors.text, maxLines = 1)
+        val content = if (selected) colors.background else colors.text
+        if (icon == null) {
+            Text(label, style = Type.label, color = content, maxLines = 1)
+        } else {
+            UnstyledIcon(icon, contentDescription = label, modifier = Modifier.size(22.dp), tint = content)
+        }
     }
 }
 

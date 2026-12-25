@@ -1,5 +1,8 @@
 package app.swipeclean
 
+import org.junit.Assert.assertNull
+import app.swipeclean.core.search.speed
+import app.swipeclean.core.search.photosPerSecond
 import app.swipeclean.core.data.Stamp
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.MediaType
@@ -51,5 +54,11 @@ class SearchIndexTest {
         val back = original.packed().unpacked()
         val cosine = original.indices.sumOf { (original[it] / length * back[it]).toDouble() }
         assertTrue("cosine $cosine", cosine > 0.998)
+    }
+
+    @Test
+    fun speedIsPhotosOverSeconds() {
+        assertEquals("4.0 photos/s", speed(photosPerSecond(32, 8_000)!!))
+        assertNull(photosPerSecond(0, 8_000))
     }
 }

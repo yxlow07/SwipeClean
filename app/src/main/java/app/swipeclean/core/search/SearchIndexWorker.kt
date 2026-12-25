@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -32,11 +33,17 @@ private const val NOTIFICATION = 2
 private const val DONE = "done"
 private const val TOTAL = "total"
 private const val TEXT = "text"
+private const val RATE = "rate"
 /** SQLite takes a limited number of values in one statement. */
 private const val CHUNK = 500
 
 /** Null total means indexing is waiting to start. */
-data class IndexProgress(val done: Int = 0, val total: Int? = null, val readingText: Boolean = false)
+data class IndexProgress(
+    val done: Int = 0,
+    val total: Int? = null,
+    val readingText: Boolean = false,
+    val photosPerSecond: Float? = null,
+)
 
 /**
  * Indexes in the background with a progress notification. Android may stop it at any time,
@@ -71,17 +78,21 @@ class SearchIndexWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     private fun report(text: Boolean): suspend (Int, Int) -> Unit {
         var shown = 0L
+        var started = 0L
         return { done, total ->
-            setProgress(workDataOf(DONE to done, TOTAL to total, TEXT to text))
+            // A pass begins by reporting nothing done, so this times the photos and not the model loading.
+            if (done == 0) started = SystemClock.elapsedRealtime()
+            val rate = photosPerSecond(done, SystemClock.elapsedRealtime() - started)
+            setProgress(workDataOf(DONE to done, TOTAL to total, TEXT to text, RATE to (rate ?: 0f)))
             // Android drops notification updates that come too often.
             if (System.currentTimeMillis() - shown > 1000) {
                 shown = System.currentTimeMillis()
-                showProgress(if (text) "Reading text in photos" else "Looking at photos", done, total)
+                showProgress(if (text) "Reading text in photos" else "Looking at photos", done, total, rate)
             }
         }
     }
 
-    private suspend fun showProgress(title: String, done: Int, total: Int) {
+    private suspend fun showProgress(title: String, done: Int, total: Int, rate: Float?) {
         val context = applicationContext
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Search index", NotificationManager.IMPORTANCE_LOW))
@@ -89,7 +100,7 @@ class SearchIndexWorker(context: Context, params: WorkerParameters) : CoroutineW
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_scan)
             .setContentTitle(title)
-            .setContentText("$done of $total photos")
+            .setContentText("$done of $total photos" + rate?.let { ", ${speed(it)}" }.orEmpty())
             .setProgress(total, done, false)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
@@ -127,6 +138,7 @@ class SearchIndexWorker(context: Context, params: WorkerParameters) : CoroutineW
                     info.progress.getInt(DONE, 0),
                     total.takeIf { info.state == WorkInfo.State.RUNNING && it >= 0 },
                     info.progress.getBoolean(TEXT, false),
+                    info.progress.getFloat(RATE, 0f).takeIf { it > 0f },
                 )
             }
     }

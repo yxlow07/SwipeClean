@@ -1,28 +1,10 @@
 package app.swipeclean
 
-import app.swipeclean.core.media.SortOrder
-import app.swipeclean.core.media.byPerson
-import app.swipeclean.feature.people.TagDialog
-import androidx.compose.runtime.remember
 import android.Manifest
-import app.swipeclean.feature.people.PersonScreen
-import app.swipeclean.feature.people.PeopleViewModel
-import app.swipeclean.feature.search.IndexSection
-import app.swipeclean.feature.search.IndexViewModel
-import app.swipeclean.feature.search.SearchBar
-import app.swipeclean.feature.search.SearchScreen
-import app.swipeclean.feature.search.SearchViewModel
-import app.swipeclean.feature.people.NamingScreen
-import app.swipeclean.feature.people.PeopleScreen
-import app.swipeclean.feature.people.AlbumPicker
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
-import android.os.Build
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings as Settings_
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -34,20 +16,29 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -55,11 +46,24 @@ import androidx.navigation3.ui.NavDisplay
 import app.swipeclean.core.data.Settings
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.PhotoAccess
+import app.swipeclean.core.media.SortOrder
+import app.swipeclean.core.media.byPerson
 import app.swipeclean.feature.albums.AlbumGrid
 import app.swipeclean.feature.bin.BinScreen
 import app.swipeclean.feature.grid.GridScreen
+import app.swipeclean.feature.people.AlbumPicker
+import app.swipeclean.feature.people.NamingScreen
+import app.swipeclean.feature.people.PeopleScreen
+import app.swipeclean.feature.people.PeopleViewModel
+import app.swipeclean.feature.people.PersonScreen
+import app.swipeclean.feature.people.TagDialog
 import app.swipeclean.feature.permission.PermissionScreen
 import app.swipeclean.feature.permission.SelectedOnlyNotice
+import app.swipeclean.feature.search.IndexSection
+import app.swipeclean.feature.search.IndexViewModel
+import app.swipeclean.feature.search.SearchBar
+import app.swipeclean.feature.search.SearchScreen
+import app.swipeclean.feature.search.SearchViewModel
 import app.swipeclean.feature.settings.SettingsScreen
 import app.swipeclean.feature.similar.SimilarScreen
 import app.swipeclean.feature.viewer.ViewerScreen
@@ -69,6 +73,12 @@ import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
+import com.composables.icons.lucide.Images
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.Users
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -549,12 +559,17 @@ private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         @Composable
-        fun Tab(label: String, selected: Boolean, key: NavKey) =
-            Choice(label, selected, Modifier.weight(1f), padding = 2.dp) { onSelect(key) }
-        Tab("Albums", current == AlbumsKey, AlbumsKey)
-        Tab("Similar", current is SimilarKey, SimilarKey(null))
-        Tab("People", current == PeopleKey, PeopleKey)
-        Tab("Bin", current == BinKey, BinKey)
-        Tab("Settings", current == SettingsKey, SettingsKey)
+        fun Tab(label: String, icon: ImageVector, isCurrent: Boolean, key: NavKey) = Choice(
+            label,
+            isCurrent,
+            Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = isCurrent },
+            padding = 2.dp,
+            icon = icon,
+        ) { onSelect(key) }
+        Tab("Albums", Lucide.Images, current == AlbumsKey, AlbumsKey)
+        Tab("Similar", Lucide.Layers, current is SimilarKey, SimilarKey(null))
+        Tab("People", Lucide.Users, current == PeopleKey, PeopleKey)
+        Tab("Bin", Lucide.Trash2, current == BinKey, BinKey)
+        Tab("Settings", Lucide.Settings, current == SettingsKey, SettingsKey)
     }
 }
