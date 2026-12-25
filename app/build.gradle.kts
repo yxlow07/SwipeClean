@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.work)
     implementation(libs.mediapipe.vision)
     implementation(libs.opencv)
+    implementation(libs.onnxruntime)
+    implementation(libs.mlkit.text)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

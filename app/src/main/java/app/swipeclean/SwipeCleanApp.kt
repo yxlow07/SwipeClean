@@ -39,6 +39,7 @@ class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         PurgeWorker.schedule(this)
+        searchProbe(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
