@@ -2,9 +2,8 @@ package app.swipeclean.core.faces
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
-import android.graphics.ColorSpace
-import android.graphics.ImageDecoder
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.decodeUpright
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -120,21 +119,8 @@ class FaceScanner(
         dao.upsert(FaceScan(photo.id, photo.modifiedAt))
     }
 
-    /** Upright, as it is seen, and no larger than needed. */
-    private fun decode(photo: MediaItem): Bitmap? = runCatching {
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, photo.uri)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-            val scale = LOOK_PX.toFloat() / max(info.size.width, info.size.height)
-            if (scale < 1f) {
-                decoder.setTargetSize(
-                    (info.size.width * scale).roundToInt().coerceAtLeast(1),
-                    (info.size.height * scale).roundToInt().coerceAtLeast(1),
-                )
-            }
-        }
-        if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
-    }.getOrNull()
+    private fun decode(photo: MediaItem): Bitmap? =
+        runCatching { resolver.decodeUpright(photo.uri, LOOK_PX) }.getOrNull()
 
     private fun saveCrop(picture: Bitmap, face: FoundFace, name: String) {
         val box = squareAround(

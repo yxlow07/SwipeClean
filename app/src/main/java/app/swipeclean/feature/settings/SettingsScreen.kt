@@ -56,6 +56,7 @@ fun SettingsScreen(
     onResetPeople: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    search: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -108,6 +109,7 @@ fun SettingsScreen(
                     )
                 }
             }
+            search()
             FaceSize(settings.minFaceSize) { size -> onChange { it.copy(minFaceSize = size) } }
             FaceMatch(settings.faceMatch) { match -> onChange { it.copy(faceMatch = match) } }
             ResetPeople(onResetPeople)

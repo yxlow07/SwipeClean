@@ -69,3 +69,9 @@ app/src/main/java/app/swipeclean/
 | `mistakes.md` | Mistakes made and how to avoid them |
 
 The Schibsted Grotesk font is under the SIL Open Font License (`licenses/`).
+
+## Search index
+
+Settings, then Search, prepares photos for searching: what they show and the Latin-script text in them.
+It runs on the phone, in the background, and can be paused. The picture model is Apple's MobileCLIP-S2,
+licensed for research use only (`licenses/mobileclip.txt`). The search screen itself is still to come.

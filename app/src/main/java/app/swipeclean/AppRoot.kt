@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import android.Manifest
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.PeopleViewModel
+import app.swipeclean.feature.search.IndexSection
+import app.swipeclean.feature.search.IndexViewModel
 import app.swipeclean.feature.people.NamingScreen
 import app.swipeclean.feature.people.PeopleScreen
 import app.swipeclean.feature.people.AlbumPicker
@@ -118,6 +120,8 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
     val library by model.library.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(AlbumsKey)
     val faces: PeopleViewModel = viewModel()
+    // Made here so that new photos are indexed whenever the app opens.
+    val index: IndexViewModel = viewModel()
     // The photos being tagged, while the sheet for that is open.
     var tagging by rememberSaveable { mutableStateOf<LongArray?>(null) }
     fun tag(photos: List<MediaItem>) {
@@ -221,6 +225,17 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     onChange = model::update,
                     onResetPeople = faces::reset,
                     onBack = ::back,
+                    search = {
+                        val indexing by index.state.collectAsStateWithLifecycle()
+                        IndexSection(
+                            indexing,
+                            onStart = {
+                                if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                index.start()
+                            },
+                            onPause = index::pause,
+                        )
+                    },
                 )
             }
             entry<BinKey> {

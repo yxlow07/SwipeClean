@@ -21,9 +21,12 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
 
 /** Holds the single instance of each shared object. */
 class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
+    /** Held by whichever long job is using the processor, so that two never run at once. */
+    val heavyWork = Mutex()
     val media by lazy { MediaSource(contentResolver) }
     val database by lazy { AppDatabase.open(this) }
     val settings by lazy { SettingsStore(this) }
