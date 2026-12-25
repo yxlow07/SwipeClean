@@ -272,6 +272,20 @@ class FaceStoreTest {
     }
 
     @Test
+    fun aRemovedFaceWaitsAsAnUnnamedPersonThroughRegrouping() = runBlocking {
+        val ann = ann()
+        // Looks just like Ann's other faces, so only your word keeps it apart.
+        val face = dao.facesFor(ann).first().id
+        store.remove(listOf(face), ann)
+        val other = who(face)
+        regroup()
+        assertEquals(other, who(face))
+        val person = dao.people().single { it.id == other }
+        assertEquals(null, person.name)
+        assertNotEquals(null, person.number)
+    }
+
+    @Test
     fun puttingBackARemovedPhotoRestoresTheFaceAndTagAndLeavesNobodyExtra() = runBlocking {
         val ann = ann()
         val face = dao.facesFor(ann).first { it.mediaId == 5L }.id

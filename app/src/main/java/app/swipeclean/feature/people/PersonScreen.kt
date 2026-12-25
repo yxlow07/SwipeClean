@@ -5,7 +5,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +81,8 @@ fun PersonScreen(
     /** Takes this person out of whole photos, tags and faces alike. */
     onUntag: (photos: List<Long>) -> Unit,
     onTag: (List<MediaItem>) -> Unit,
-    onTagPerson: (photos: List<Long>, person: Long) -> Unit,
+    /** Moves tags that have no face to go with them. */
+    onMoveTags: (photos: List<Long>, to: Long) -> Unit,
     onBin: (List<MediaItem>) -> Unit,
     onUndo: () -> Unit,
     onBack: () -> Unit,
@@ -92,6 +93,8 @@ fun PersonScreen(
     // Someone only tagged has no faces to show, whatever view was last chosen.
     val faceMode = faces && person.faces.isNotEmpty()
     var selected by remember { mutableStateOf(emptySet<Long>()) }
+    // While on, every tile carries a button that takes this person out of it.
+    var removing by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf<IntOffset?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
@@ -110,6 +113,7 @@ fun PersonScreen(
     // Something selected may have just been moved away.
     val chosen = entries.filter { it.key in selected }
     val selecting = chosen.isNotEmpty()
+    BackHandler(removing) { removing = false }
     BackHandler(selecting) { selected = emptySet() }
 
     fun facesOf(list: List<Entry>): List<Long> {
@@ -154,8 +158,14 @@ fun PersonScreen(
                 onFaces(false)
                 selected = emptySet()
             }
-            Choice("Faces", faceMode) {
-                onFaces(true)
+            if (person.faces.isNotEmpty()) {
+                Choice("Faces", faceMode) {
+                    onFaces(true)
+                    selected = emptySet()
+                }
+            }
+            Choice("Quick remove", removing, icon = Lucide.UserMinus) {
+                removing = !removing
                 selected = emptySet()
             }
             // Photos they are only tagged in show whole until their face is found there.
@@ -166,7 +176,7 @@ fun PersonScreen(
             }
             // Here and not in the top bar, which the name needs.
             Spacer(Modifier.weight(1f))
-            FavouriteStar(person.person.favourite, { onFavourite(!person.person.favourite) })
+            if (person.person.favourite) FavouriteStar({ onFavourite(false) })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             SelectableGrid(
@@ -180,12 +190,6 @@ fun PersonScreen(
                 onOpen = { onOpen(it.photo) },
                 onHold = { at, _ -> menu = at },
             ) { entry, isSelected, tileModifier ->
-                // Small tiles have no room for a button, and while selecting a tap picks.
-                val remove: @Composable BoxScope.() -> Unit = {
-                    if (!selecting && columns <= 4) {
-                        RemoveButton(person.label, Modifier.align(Alignment.BottomStart)) { notThem(listOf(entry)) }
-                    }
-                }
                 Box(tileModifier) {
                     if (entry.face == null) {
                         // The whole photo: cropped to a square, whoever stands at the side would be lost.
@@ -193,7 +197,10 @@ fun PersonScreen(
                     } else {
                         FaceTile(crop(entry.face), isSelected, Modifier.fillMaxSize())
                     }
-                    remove()
+                    // While selecting, a tap picks.
+                    if (removing && !selecting) {
+                        RemoveButton(person.label, Modifier.align(Alignment.BottomStart)) { notThem(listOf(entry)) }
+                    }
                 }
             }
             menu?.takeIf { selecting }?.let { at ->
@@ -263,10 +270,7 @@ fun PersonScreen(
             },
             onPick = {
                 if (faces.isNotEmpty()) onMove(faces, it.id)
-                if (movingTags.isNotEmpty()) {
-                    onTagPerson(movingTags, it.id)
-                    onUntag(movingTags)
-                }
+                if (movingTags.isNotEmpty()) onMoveTags(movingTags, it.id)
             },
             // A new person needs a face to be known by.
             onNew = if (movingTags.isEmpty()) ({ onMove(faces, null) }) else null,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -59,6 +61,7 @@ import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TextAction
+import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
@@ -154,7 +157,10 @@ fun ViewerScreen(
                     actions = false
                     run()
                 }
-                Row(Modifier.fillMaxSize().background(Theme.colors.surface).testTag("actions")) {
+                Row(
+                    Modifier.fillMaxSize().background(Theme.colors.background).padding(4.dp).testTag("actions"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
                     BarAction(if (isLiked) "Liked" else "Like", Lucide.Heart, onClick = act { if (!isLiked) onLike(photo) })
                     BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
@@ -213,7 +219,7 @@ private fun RowScope.BarAction(
 ) {
     UnstyledButton(
         onClick = onClick,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
+        modifier = Modifier.weight(1f).fillMaxHeight().clip(controlShape).background(Theme.colors.control),
         contentPadding = PaddingValues(horizontal = 2.dp),
         indication = LocalIndication.current,
     ) {
