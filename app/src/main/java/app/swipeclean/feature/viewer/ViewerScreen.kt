@@ -23,8 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,8 +57,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import app.swipeclean.core.media.Detail
 import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.details
 import app.swipeclean.core.media.filePath
 import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.thumbnailKey
@@ -71,6 +76,7 @@ import app.swipeclean.ui.theme.Type
 import coil3.request.ImageRequest
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Heart
+import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Trash2
@@ -121,6 +127,9 @@ fun ViewerScreen(
     var focus by remember { mutableLongStateOf(-1L) }
     // Whether the action bar is down. It always acts on the photo in view.
     var actions by remember { mutableStateOf(false) }
+    // Whether the bar also shows what the file says about itself.
+    var info by remember { mutableStateOf(false) }
+    if (!actions) info = false
     BackHandler(actions) { actions = false }
     val context = LocalContext.current
 
@@ -211,11 +220,13 @@ fun ViewerScreen(
                     ) {
                         BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
                         BarAction(if (isLiked) "Unlike" else "Like", Lucide.Heart, onClick = act { onLike(photo) })
+                        BarAction("Info", Lucide.Info) { info = !info }
                         BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
                         BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
                         BarAction("Back to album", Lucide.ArrowLeft, onClick = act(onClose))
                     }
                     Location(photo)
+                    if (info) Details(photo)
                 }
             }
         }
@@ -225,6 +236,26 @@ fun ViewerScreen(
             }
             if (canUndo) {
                 TextAction("Undo", { focus = onUndo() ?: -1L }, Modifier.align(Alignment.TopEnd).padding(end = 4.dp), filled = false)
+            }
+        }
+    }
+}
+
+/** What the file says about itself, scrolling if the screen is too short for it all. */
+@Composable
+private fun Details(photo: MediaItem) {
+    val resolver = LocalContext.current.contentResolver
+    val details by produceState(emptyList<Detail>(), photo.id, photo.modifiedAt) {
+        value = withContext(Dispatchers.IO) { resolver.details(photo) }
+    }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        details.forEach {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(it.label, style = Type.label, color = Theme.colors.muted, modifier = Modifier.width(104.dp))
+                Text(it.value, style = Type.label, modifier = Modifier.weight(1f))
             }
         }
     }
