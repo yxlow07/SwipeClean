@@ -388,6 +388,55 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             }
         }
 
+    /**
+     * Sorts the faces nobody has named once more, against the people who are named by now.
+     * Names, stars and groups you merged stay; hidden strangers stay hidden unless they turn
+     * out to be someone named. Returns how many faces changed person.
+     */
+    suspend fun rescanUnnamed(threshold: Float, onProgress: (Float) -> Unit = {}): Int {
+        val before = writing {
+            val before = dao.faces().associate { it.id to it.personId }
+            dao.releaseSingles()
+            dao.lookAgainEverywhere()
+            edits++
+            before
+        }
+        regroup(threshold, onProgress)
+        return writing {
+            nameHidden(threshold)
+            dao.prunePeople()
+            number()
+            edits++
+            dao.faces().count { before[it.id] != null && before[it.id] != it.personId }
+        }
+    }
+
+    /** Hidden people are kept apart by grouping, so they are compared with the named ones here. */
+    private suspend fun nameHidden(threshold: Float) {
+        val people = dao.people()
+        val hidden = people.filter { it.hidden && it.name == null && !it.favourite }.mapTo(HashSet()) { it.id }
+        if (hidden.isEmpty()) return
+        val faces = dao.faces().filterNot { it.weak }
+        val named = people.filter { !it.hidden && it.name != null }.mapNotNull { person ->
+            val theirs = faces.filter { it.personId == person.id }
+                .map { FaceVector(it.id, it.embedding.toVector(), current = person.id) }
+            if (theirs.isEmpty()) null else person.id to Matcher(theirs)
+        }
+        val rejected = dao.rejections().groupBy({ it.faceId }, { it.personId })
+        val here = faces.groupBy { it.mediaId }.mapValues { (_, list) -> list.mapTo(HashSet()) { it.personId } }
+        for (face in faces.filter { it.personId in hidden }) {
+            val vector = face.embedding.toVector()
+            val others = here.getValue(face.mediaId)
+            val (person, likeness) = named
+                .filter { (id, _) -> id !in others && id !in rejected[face.id].orEmpty() }
+                .map { (id, matcher) -> id to matcher.closest(vector) }
+                .maxByOrNull { it.second } ?: continue
+            if (likeness < threshold) continue
+            dao.assign(listOf(face.id), person, byHand = false)
+            others += person
+        }
+    }
+
     private suspend fun apply(faces: List<FaceVector>, groups: List<Group>) {
         val before = faces.associate { it.id to it.current }
         for (found in groups) {

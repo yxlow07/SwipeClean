@@ -145,6 +145,19 @@ interface FaceDao {
     @Query("UPDATE tag SET looked = 0 WHERE mediaId = :mediaId")
     suspend fun lookAgainAt(mediaId: Long)
 
+    @Query("UPDATE tag SET looked = 0")
+    suspend fun lookAgainEverywhere()
+
+    /** Frees the faces of nobody in particular who have only the one, however they got there. */
+    @Query(
+        "UPDATE face SET byHand = 0 WHERE personId IN (SELECT id FROM person WHERE name IS NULL AND hidden = 0 AND favourite = 0) " +
+            "AND (SELECT COUNT(*) FROM face AS f WHERE f.personId = face.personId) = 1 " +
+            "AND NOT EXISTS (SELECT 1 FROM tag WHERE tag.mediaId = face.mediaId AND tag.personId = face.personId) " +
+            // "Not this person" put it where it waits, and it stays there.
+            "AND id NOT IN (SELECT faceId FROM rejection)",
+    )
+    suspend fun releaseSingles()
+
     @Query("SELECT * FROM tag")
     fun observeTags(): Flow<List<Tag>>
 
