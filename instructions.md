@@ -87,3 +87,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - An option to rescan unnamed faces, including hidden people and one-photo faces.
 - Mark what a rescan added. A person's photos sort like the album, and by when they were added.
 - Separate significant stretches of time with faded red lines.
+- Always install new builds on the phone, without asking.
