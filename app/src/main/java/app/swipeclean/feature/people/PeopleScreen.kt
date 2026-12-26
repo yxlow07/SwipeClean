@@ -177,6 +177,8 @@ fun PeopleScreen(
     onChooseAlbums: () -> Unit,
     onNameFaces: () -> Unit,
     modifier: Modifier = Modifier,
+    rescan: String? = null,
+    onRescan: () -> Unit = {},
 ) {
     var columns by rememberSaveable { mutableIntStateOf(3) }
     val count by rememberUpdatedState(columns)
@@ -321,6 +323,17 @@ fun PeopleScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
+                if (all.any { it.person.name == null }) {
+                    item(key = "rescan", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val running = rescan?.startsWith(RESCANNING) == true
+                            TextAction(if (running) rescan!! else "Rescan unnamed faces", onRescan, filled = false)
+                            if (rescan != null && !running) {
+                                Text(rescan, style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
                 items(listed, key = { it.id }) { Tile(it) }
                 fun section(title: String, list: List<PersonInfo>, open: Boolean, toggle: () -> Unit) {
                     if (list.isEmpty()) return

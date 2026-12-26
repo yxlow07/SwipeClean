@@ -261,6 +261,37 @@ class FaceStoreTest {
     }
 
     @Test
+    fun aRescanSortsHiddenAndLoneFacesButKeepsWhatYouMerged() = runBlocking {
+        val ann = ann()
+        // A lone face and a hidden one that look like Ann, and a hidden stranger.
+        val lone = dao.insert(Person())
+        val loneFace = face(20.0, lone)
+        dao.lock(listOf(lone))
+        val hidden = dao.insert(Person())
+        val hiddenFace = face(25.0, hidden)
+        store.setHidden(hidden, true)
+        val stranger = dao.insert(Person())
+        val strangerFace = face(180.0, stranger)
+        store.setHidden(stranger, true)
+        // Two that look nothing alike, merged by you.
+        val kept = dao.insert(Person())
+        val merged = listOf(face(90.0, kept), face(270.0, kept))
+        dao.lock(listOf(kept))
+
+        // Taken out of Ann by you, though it looks like her.
+        val removed = dao.facesFor(ann).first().id
+        store.remove(listOf(removed), ann)
+        val apart = who(removed)
+
+        assertEquals(2, store.rescanUnnamed(0.30f))
+        assertEquals(apart, who(removed))
+        assertEquals(listOf(ann, ann), listOf(who(loneFace), who(hiddenFace)))
+        assertEquals(stranger, who(strangerFace))
+        assertEquals(true, dao.people().single { it.id == stranger }.hidden)
+        assertEquals(listOf(kept, kept), merged.map { who(it) })
+    }
+
+    @Test
     fun aFavouriteStaysOneThroughAMerge() = runBlocking {
         val ann = ann()
         val other = dao.insert(Person())

@@ -78,6 +78,7 @@ fun peopleOf(
 }
 
 private const val FACES_PAUSE_MILLIS = 500L
+const val RESCANNING = "Rescanning…"
 private const val UNDO_DEPTH = 10
 
 class PeopleViewModel(application: Application) : AndroidViewModel(application) {
@@ -136,6 +137,33 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
                 } finally {
                     finding.value = false
                 }
+            }
+        }
+    }
+
+    /** Null before a rescan of the unnamed faces, then "Rescanning…" and its outcome. */
+    val rescan = MutableStateFlow<String?>(null)
+
+    fun rescanUnnamed() {
+        if (rescan.value?.startsWith(RESCANNING) == true) return
+        rescan.value = RESCANNING
+        // New photos too.
+        resume()
+        viewModelScope.launch {
+            rescan.value = try {
+                val moved = store.rescanUnnamed(app.settings.settings.first().faceMatch) { done ->
+                    rescan.value = "$RESCANNING ${(done * 100).toInt()}%"
+                }
+                when (moved) {
+                    0 -> "No faces needed moving."
+                    1 -> "1 face moved."
+                    else -> "$moved faces moved."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SwipeClean", "Rescanning unnamed faces failed", e)
+                "The rescan failed. Try again."
             }
         }
     }

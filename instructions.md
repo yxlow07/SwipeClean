@@ -84,3 +84,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - The People page does not show single faces as groups; a face you removed from someone still waits there.
 - Search indexing keeps going while faces are being grouped.
 - In a person’s photos, the pull-down bar also offers Not this person, Move to and Use as cover.
+- An option to rescan unnamed faces, including hidden people and one-photo faces.
