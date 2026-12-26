@@ -84,3 +84,4 @@ Format: what happened, why, how to avoid it.
 - Text indexing: one image under 32 px made ML Kit throw and stopped the whole pass. Check a library’s input limits, and try tiny and odd-shaped images. Read the log for failures before explaining why a job is not running.
 - Pull-down bar: it lacked the person actions its hold menu had. When a screen offers actions in one place, offer the same ones in the other.
 - Likes: the Liked button ignored taps and a moved photo could never be unliked. Every action that changes something needs its way back, and a move must record where it came from.
+- Saved a picture of every face although its box was already stored (149 MB on the phone). Before writing files, check whether they can be rebuilt from what is kept.
