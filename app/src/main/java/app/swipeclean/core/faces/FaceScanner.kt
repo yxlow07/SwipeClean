@@ -4,8 +4,6 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.decodeUpright
-import java.io.File
-import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -19,9 +17,8 @@ import kotlinx.coroutines.withContext
 
 /** Long side of the picture faces are looked for in. Thumbnails are too small for group photos. */
 internal const val NORMAL_LOOK_PX = 1280
-private const val CROP_PX = 192
 /** How much of its surroundings a crop takes in. */
-private const val CROP_MARGIN = 1.4f
+internal const val CROP_MARGIN = 1.4f
 private const val BATCH = 4
 
 /** Looks for faces in photos that are new or changed, and places each with someone as it goes. */
@@ -57,14 +54,14 @@ class FaceScanner(
                 currentCoroutineContext().ensureActive()
                 // Pictures decode in parallel; the models are not thread safe, so they take turns.
                 val pictures = coroutineScope { batch.map { async(Dispatchers.IO) { it to decode(it) } }.awaitAll() }
-                val found = pictures.map { (photo, picture) -> Triple(photo, picture, picture?.let(models::find).orEmpty()) }
+                val found = pictures.map { (photo, picture) -> photo to picture?.let(models::find).orEmpty() }
                 store.writing {
                     // You may have renamed or moved someone since the last batch.
                     if (matcher == null || seen != store.edits) {
                         seen = store.edits
                         matcher = Matcher(store.vectors(), threshold())
                     }
-                    for ((photo, picture, faces) in found) save(photo, picture, faces, matcher!!, marksNew)
+                    for ((photo, faces) in found) save(photo, faces, matcher!!, marksNew)
                     store.number()
                 }
                 done += batch.size
@@ -74,7 +71,6 @@ class FaceScanner(
 
     private suspend fun save(
         photo: MediaItem,
-        picture: Bitmap?,
         found: List<FoundFace>,
         matcher: Matcher,
         marksNew: Boolean,
@@ -91,8 +87,6 @@ class FaceScanner(
             val vector = FaceVector(0, face.embedding, owner = before?.takeIf { it.byHand }?.personId, banned = banned)
             val person = if (before != null) before.personId else matcher.place(vector, here) { dao.insert(Person()) }
             here += person
-            val crop = "${UUID.randomUUID()}.jpg"
-            if (picture != null) saveCrop(picture, face, store.crop(crop))
             val id = dao.insert(
                 Face(
                     mediaId = photo.id,
@@ -104,7 +98,7 @@ class FaceScanner(
                     size = face.size,
                     embedding = face.embedding.toBytes(),
                     personId = person,
-                    crop = crop,
+                    crop = "",
                     byHand = before?.byHand == true,
                     addedAt = before?.addedAt ?: System.currentTimeMillis(),
                     fresh = before?.fresh ?: marksNew,
@@ -116,7 +110,6 @@ class FaceScanner(
             val ids = old.map { it.id }
             dao.deleteFaces(ids)
             dao.deleteRejections(ids)
-            old.forEach { store.crop(it.crop).delete() }
         }
         // Anyone you said is in it is searched for again, now that its faces are new.
         dao.lookAgainAt(photo.id)
@@ -135,21 +128,6 @@ internal fun overlap(a: Face, b: FoundFace): Float {
     val both = width * height
     val either = (a.right - a.left) * (a.bottom - a.top) + (b.right - b.left) * (b.bottom - b.top) - both
     return if (either <= 0f) 0f else both / either
-}
-
-/** Writes the small square picture of one face. */
-internal fun saveCrop(picture: Bitmap, face: FoundFace, file: File) {
-    val box = squareAround(
-        face.left * picture.width,
-        face.top * picture.height,
-        face.right * picture.width,
-        face.bottom * picture.height,
-        picture.width,
-        picture.height,
-    )
-    val square = Bitmap.createBitmap(picture, box.left, box.top, box.side, box.side)
-    val small = Bitmap.createScaledBitmap(square, CROP_PX, CROP_PX, true)
-    file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
 }
 
 data class Square(val left: Int, val top: Int, val side: Int)

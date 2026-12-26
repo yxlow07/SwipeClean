@@ -38,13 +38,12 @@ import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.theme.Theme
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
-import java.io.File
 
 /** Goes through the people without a name, one at a time, those with most photos first. */
 @Composable
 fun NamingScreen(
     people: List<PersonInfo>,
-    crop: (FaceRef) -> File,
+    crop: (FaceRef) -> Any,
     onRename: (Long, String) -> Unit,
     onMerge: (from: Long, into: Long) -> Unit,
     /** Names some faces of a group and leaves the rest. */

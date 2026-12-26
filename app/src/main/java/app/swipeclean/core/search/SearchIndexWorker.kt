@@ -20,6 +20,7 @@ import androidx.work.await
 import androidx.work.workDataOf
 import app.swipeclean.R
 import app.swipeclean.SwipeCleanApp
+import app.swipeclean.core.data.compact
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.photoAccess
 import kotlinx.coroutines.CancellationException
@@ -67,6 +68,7 @@ class SearchIndexWorker(context: Context, params: WorkerParameters) : CoroutineW
             val turn: suspend (suspend () -> Unit) -> Unit = { batch -> app.heavyWork.withLock { batch() } }
             indexer.look(images, { PictureModel(app) }, turn, report(text = false))
             indexer.read(images, turn, report(text = true))
+            app.database.compact()
             Result.success()
         } catch (e: CancellationException) {
             throw e

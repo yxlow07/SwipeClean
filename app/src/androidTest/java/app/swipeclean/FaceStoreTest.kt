@@ -53,7 +53,7 @@ class FaceStoreTest {
     }
 
     private suspend fun claim(photo: Long, person: Long, vararg faces: FoundFace) =
-        store.claim(photo, person, faces.toList(), 0.25f) { _, _ -> }
+        store.claim(photo, person, faces.toList(), 0.25f)
 
     /** Three faces near 0 degrees, named Ann. */
     private suspend fun ann(): Long {
@@ -371,5 +371,17 @@ class FaceStoreTest {
         assertEquals(listOf(null, null, null), dao.people().map { it.name })
         // Nothing stops a rescan from putting the ones that are alike together again.
         assertEquals(2, store.mergeUnnamed(0.35f))
+    }
+
+    @Test
+    fun savedFacePicturesAreRemovedAndNothingElse() = runBlocking {
+        val folder = File(context.cacheDir, "test-faces").apply { mkdirs() }
+        val picture = File(folder, "one.jpg").apply { writeText("x") }
+        val note = File(folder, "grouped").apply { writeText("0.35") }
+
+        store.dropSavedCrops()
+
+        assertEquals(false, picture.exists())
+        assertEquals("0.35", note.readText())
     }
 }

@@ -39,7 +39,7 @@ class Face(
     val size: Float,
     val embedding: ByteArray,
     val personId: Long,
-    /** File name of the small square picture of this face, written before the row is. */
+    /** Unused: earlier versions saved a picture of each face. It is cut from the box now. */
     val crop: String,
     /** You said who this is. */
     val byHand: Boolean = false,
@@ -71,14 +71,14 @@ data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
 data class FaceCount(val personId: Long, val faces: Int)
 
 /** A face without its embedding, which is all a screen needs. */
-data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false, val addedAt: Long = 0, val fresh: Boolean = false)
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false, val addedAt: Long = 0, val fresh: Boolean = false, val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
 
 @Dao
 interface FaceDao {
     @Query("SELECT * FROM person")
     fun observePeople(): Flow<List<Person>>
 
-    @Query("SELECT id, mediaId, personId, score, size, crop, byHand, addedAt, fresh FROM face")
+    @Query("SELECT id, mediaId, personId, score, size, crop, byHand, addedAt, fresh, `left`, `top`, `right`, `bottom` FROM face")
     fun observeFaces(): Flow<List<FaceRef>>
 
     @Query("SELECT * FROM person")
@@ -93,9 +93,6 @@ interface FaceDao {
 
     @Query("SELECT * FROM face")
     suspend fun faces(): List<Face>
-
-    @Query("SELECT crop FROM face WHERE mediaId IN (:mediaIds)")
-    suspend fun cropsOf(mediaIds: List<Long>): List<String>
 
     @Query("SELECT * FROM face WHERE mediaId = :mediaId")
     suspend fun facesOf(mediaId: Long): List<Face>

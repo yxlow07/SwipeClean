@@ -54,7 +54,6 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledIcon
-import java.io.File
 
 private const val SUGGESTED = 20
 
@@ -86,7 +85,7 @@ fun SearchScreen(
     search: SearchViewModel,
     results: Results,
     people: List<PersonInfo>,
-    crop: (FaceRef) -> File,
+    crop: (FaceRef) -> Any,
     /** How many photos picture search can find so far. */
     indexed: Int,
     columns: Int,
@@ -143,7 +142,7 @@ private fun Header(
     search: SearchViewModel,
     results: Results,
     people: List<PersonInfo>,
-    crop: (FaceRef) -> File,
+    crop: (FaceRef) -> Any,
     canUndo: Boolean,
     onUndo: () -> Unit,
     onBack: () -> Unit,

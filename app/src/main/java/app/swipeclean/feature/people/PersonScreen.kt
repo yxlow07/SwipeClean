@@ -61,7 +61,6 @@ import com.composables.icons.lucide.Users
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
-import java.io.File
 
 /** A tile shows a whole photo, or one face from it. */
 private class Entry(val key: Long, val photo: MediaItem, val face: FaceRef?)
@@ -71,7 +70,7 @@ fun PersonScreen(
     person: PersonInfo,
     /** Everyone else, for moving faces and merging. */
     others: List<PersonInfo>,
-    crop: (FaceRef) -> File,
+    crop: (FaceRef) -> Any,
     canUndo: Boolean,
     finding: Boolean,
     onFind: () -> Unit,
@@ -316,7 +315,7 @@ fun PersonScreen(
 }
 
 @Composable
-private fun FaceTile(crop: File, selected: Boolean, modifier: Modifier) {
+private fun FaceTile(crop: Any, selected: Boolean, modifier: Modifier) {
     Box(
         modifier
             .background(Theme.colors.surface)

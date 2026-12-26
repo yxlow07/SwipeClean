@@ -18,6 +18,7 @@ import androidx.work.await
 import androidx.work.workDataOf
 import app.swipeclean.R
 import app.swipeclean.SwipeCleanApp
+import app.swipeclean.core.data.compact
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.photoAccess
 import kotlinx.coroutines.CancellationException
@@ -77,6 +78,7 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
             // Outside the turn above: it uses some of the cores, and text reading can go on.
             group(app)
+            app.database.compact()
             Result.success()
         } catch (e: CancellationException) {
             throw e

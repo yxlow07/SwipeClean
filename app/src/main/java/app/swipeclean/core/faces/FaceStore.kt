@@ -1,7 +1,6 @@
 package app.swipeclean.core.faces
 
 import java.io.File
-import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -60,7 +59,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     val tags = dao.observeTags()
 
     /** The small square picture of one face. */
-    fun crop(name: String): File = File(crops.apply { mkdirs() }, name)
 
     suspend fun <T> writing(block: suspend () -> T): T = lock.withLock { block() }
 
@@ -124,7 +122,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         personId: Long,
         found: List<FoundFace>,
         atLeast: Float,
-        savePicture: (FoundFace, File) -> Unit,
     ) = lock.withLock {
         // You may have changed your mind while the photo was being searched.
         val tags = dao.tags().filter { it.mediaId == mediaId }
@@ -160,8 +157,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         if (face != null) {
             dao.assign(listOf(face.id), personId, byHand = true, at = System.currentTimeMillis())
         } else if (new != null) {
-            val name = "${UUID.randomUUID()}.jpg"
-            savePicture(new, crop(name))
             dao.insert(
                 Face(
                     mediaId = mediaId,
@@ -173,7 +168,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                     size = new.size,
                     embedding = new.embedding.toBytes(),
                     personId = personId,
-                    crop = name,
+                    crop = "",
                     byHand = true,
                     addedAt = System.currentTimeMillis(),
                 ),
@@ -310,7 +305,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** Forgets faces of photos that no longer exist anywhere on the phone. */
     suspend fun forget(mediaIds: List<Long>) = editing {
         val gone = mediaIds.toHashSet()
-        val names = mediaIds.chunked(CHUNK).flatMap { dao.cropsOf(it) }
         val faces = faces.first().filter { it.mediaId in gone }.map { it.id }
         faces.chunked(CHUNK).forEach {
             dao.deleteFaces(it)
@@ -320,7 +314,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             dao.deleteScans(it)
             dao.deleteTags(it)
         }
-        names.forEach { crop(it).delete() }
     }
 
     /** Numbers those who now have enough faces. Call while [writing]. */
@@ -359,6 +352,13 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** New faces placed since everything was last looked at; kept across restarts. */
     /** The threshold the last full grouping used. Missing when one is owed. */
     private val grouped get() = File(crops.apply { mkdirs() }, "grouped")
+
+    /** Earlier versions saved a picture of every face. They are cut when shown now. */
+    suspend fun dropSavedCrops() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            crops.listFiles { file -> file.extension == "jpg" || file.extension == "tmp" }?.forEach { it.delete() }
+        }
+    }
 
     /** Whether faces joining someone are news. Not during the first scan, when everything is. */
     val marksNew: Boolean get() = grouped.exists()
