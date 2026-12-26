@@ -124,6 +124,10 @@ interface FaceDao {
     @Query("UPDATE face SET personId = :personId, byHand = :byHand, addedAt = :at, fresh = 0 WHERE id IN (:faceIds)")
     suspend fun assign(faceIds: List<Long>, personId: Long, byHand: Boolean, at: Long)
 
+    /** What your names and faces take, which clearing an index leaves alone. */
+    @Query("SELECT CAST(TOTAL(LENGTH(embedding)) AS INTEGER) FROM face")
+    suspend fun bytes(): Long
+
     @Query("UPDATE face SET fresh = 0")
     suspend fun clearFresh()
 

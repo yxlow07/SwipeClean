@@ -51,6 +51,12 @@ class Indexer(
     /** The photos the current run was asked to cover. */
     private var requested = emptySet<Long>()
 
+    /** Waits for the run to end. What it had saved stays saved. */
+    suspend fun stop() {
+        job?.cancelAndJoin()
+        running.value = null
+    }
+
     /**
      * Indexes whatever in [photos] is new or changed. A run that does not cover them all is
      * replaced; its finished batches are already saved.

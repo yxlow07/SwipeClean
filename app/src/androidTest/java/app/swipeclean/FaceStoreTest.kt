@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.platform.app.InstrumentationRegistry
 import app.swipeclean.core.data.AppDatabase
+import app.swipeclean.core.data.Features
 import app.swipeclean.core.faces.Face
 import app.swipeclean.core.faces.FaceStore
 import app.swipeclean.core.faces.FoundFace
@@ -383,5 +384,22 @@ class FaceStoreTest {
 
         assertEquals(false, picture.exists())
         assertEquals("0.35", note.readText())
+    }
+
+    @Test
+    fun clearingTheIndexesKeepsNamesAndFaces() = runBlocking {
+        val ann = dao.insert(Person(name = "Ann"))
+        face(1.0, ann)
+        database.features().upsert(listOf(Features(1, 1, 0, 0f, ByteArray(8), ByteArray(4), ByteArray(2))))
+        assertEquals(14L, database.features().bytes())
+
+        database.features().clear()
+        database.search().clearLooks()
+        database.search().clearTexts()
+
+        assertEquals(0L, database.features().bytes())
+        assertEquals(0L, database.search().bytes())
+        assertEquals(listOf("Ann"), dao.people().map { it.name })
+        assertEquals(1, dao.counts().single().faces)
     }
 }
