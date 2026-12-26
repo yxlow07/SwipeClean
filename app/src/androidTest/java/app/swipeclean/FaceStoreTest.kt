@@ -261,38 +261,35 @@ class FaceStoreTest {
     }
 
     @Test
-    fun aRescanSortsHiddenAndLoneFacesButKeepsWhatYouMerged() = runBlocking {
+    fun aRescanOnlyMergesUnnamedGroups() = runBlocking {
         val ann = ann()
-        // A lone face and a hidden one that look like Ann, and a hidden stranger.
-        val lone = dao.insert(Person())
-        val loneFace = face(20.0, lone)
-        dao.lock(listOf(lone))
-        val hidden = dao.insert(Person())
-        val hiddenFace = face(25.0, hidden)
-        store.setHidden(hidden, true)
-        val stranger = dao.insert(Person())
-        val strangerFace = face(180.0, stranger)
-        store.setHidden(stranger, true)
-        // Two that look nothing alike, merged by you.
-        val kept = dao.insert(Person())
-        val merged = listOf(face(90.0, kept), face(270.0, kept))
-        dao.lock(listOf(kept))
+        val one = dao.insert(Person())
+        val two = dao.insert(Person())
+        val hidden = dao.insert(Person(hidden = true))
+        val starred = dao.insert(Person(favourite = true))
+        val first = face(2.0, one)
+        val second = face(4.0, one)
+        val third = face(6.0, two)
+        val unseen = face(3.0, hidden)
+        val loved = face(5.0, starred)
 
-        // Taken out of Ann by you, though it looks like her.
-        val removed = dao.facesFor(ann).first().id
+        assertEquals(1, store.mergeUnnamed(0.35f))
+        assertEquals(listOf(one, one, one), listOf(first, second, third).map { who(it) })
+        assertEquals(listOf(hidden, starred), listOf(unseen, loved).map { who(it) })
+        assertEquals(3, dao.faces().count { it.personId == ann })
+        assertEquals(setOf(third), store.faces.first().filter { it.fresh }.mapTo(HashSet()) { it.id })
+    }
+
+    @Test
+    fun aFaceYouTurnedAwayIsNotMergedByARescan() = runBlocking {
+        val ann = ann()
+        val removed = face(3.0, ann)
         store.remove(listOf(removed), ann)
         val apart = who(removed)
+        face(4.0, dao.insert(Person()))
 
-        assertEquals(2, store.rescanUnnamed(0.30f))
+        assertEquals(0, store.mergeUnnamed(0.35f))
         assertEquals(apart, who(removed))
-        // Only what the rescan moved is marked, and it says when.
-        val marked = store.faces.first().filter { it.fresh }
-        assertEquals(setOf(loneFace, hiddenFace), marked.mapTo(HashSet()) { it.id })
-        assertEquals(true, marked.all { it.addedAt > 0 })
-        assertEquals(listOf(ann, ann), listOf(who(loneFace), who(hiddenFace)))
-        assertEquals(stranger, who(strangerFace))
-        assertEquals(true, dao.people().single { it.id == stranger }.hidden)
-        assertEquals(listOf(kept, kept), merged.map { who(it) })
     }
 
     @Test

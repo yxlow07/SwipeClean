@@ -330,13 +330,15 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** Everyone's faces in the form grouping needs. Call while [writing]. */
     suspend fun vectors(): List<FaceVector> {
         val rejected = dao.rejections().groupBy({ it.faceId }, { it.personId })
+        // Grouping may take a guessed face away from someone named, but never gives them one.
+        val named = dao.people().filter { it.name != null }.mapTo(HashSet()) { it.id }
         return dao.faces().filterNot { it.weak }.map { face ->
             FaceVector(
                 id = face.id,
                 vector = face.embedding.toVector(),
                 owner = face.personId.takeIf { face.byHand },
                 current = face.personId,
-                banned = rejected[face.id]?.toSet().orEmpty(),
+                banned = rejected[face.id].orEmpty().toSet() + (named - face.personId),
                 photo = face.mediaId,
             )
         }
@@ -372,11 +374,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                         onProgress(done)
                     }
                 } catch (e: Outdated) {
-                    // No use starting over while you are still making changes.
-                    do {
-                        val last = edits
-                        delay(QUIET_MS)
-                    } while (edits != last)
+                    awaitQuiet()
                     continue
                 }
                 val done = writing {
@@ -390,55 +388,72 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         }
 
     /**
-     * Sorts the faces nobody has named once more, against the people who are named by now.
-     * Names, stars and groups you merged stay; hidden strangers stay hidden unless they turn
-     * out to be someone named. Returns how many faces changed person.
+     * Puts unnamed groups that look alike together. Nobody named, starred or hidden gains or
+     * loses a face, no group is split, and a face you said was not someone stays waiting.
+     * Returns how many groups were merged into another.
      */
-    suspend fun rescanUnnamed(threshold: Float, onProgress: (Float) -> Unit = {}): Int {
-        val before = writing {
-            val before = dao.faces().associate { it.id to it.personId }
-            dao.clearFresh()
-            dao.releaseSingles()
-            dao.lookAgainEverywhere()
-            edits++
-            before
+    suspend fun mergeUnnamed(threshold: Float, onProgress: (Float) -> Unit = {}): Int =
+        withContext(Dispatchers.Default) {
+            val job = coroutineContext
+            var merged: Int? = null
+            while (merged == null) {
+                val (groups, seen) = writing { unnamedGroups() to edits }
+                val together = try {
+                    mergeGroups(groups, threshold) { done ->
+                        job.ensureActive()
+                        if (edits != seen) throw Outdated()
+                        onProgress(done)
+                    }
+                } catch (e: Outdated) {
+                    awaitQuiet()
+                    continue
+                }
+                merged = writing {
+                    if (edits != seen) return@writing null
+                    dao.clearFresh()
+                    val count = together.sumOf { indexes -> mergeInto(indexes.map { groups[it] }) }
+                    dao.prunePeople()
+                    number()
+                    edits++
+                    count
+                }
+            }
+            merged
         }
-        regroup(threshold, onProgress)
-        return writing {
-            nameHidden(threshold)
-            dao.prunePeople()
-            number()
-            edits++
-            val moved = dao.faces().filter { before[it.id] != null && before[it.id] != it.personId }.map { it.id }
-            moved.chunked(CHUNK).forEach { dao.markFresh(it) }
-            moved.size
-        }
+
+    /** The faces of each person who is nobody in particular yet. Call while [writing]. */
+    private suspend fun unnamedGroups(): List<List<FaceVector>> {
+        val free = dao.people().filter { it.name == null && !it.hidden && !it.favourite }.mapTo(HashSet()) { it.id }
+        val turnedAway = dao.rejections().mapTo(HashSet()) { it.faceId }
+        return vectors().groupBy { it.current!! }
+            .filter { (person, faces) -> person in free && faces.none { it.id in turnedAway } }
+            .values.toList()
     }
 
-    /** Hidden people are kept apart by grouping, so they are compared with the named ones here. */
-    private suspend fun nameHidden(threshold: Float) {
-        val people = dao.people()
-        val hidden = people.filter { it.hidden && it.name == null && !it.favourite }.mapTo(HashSet()) { it.id }
-        if (hidden.isEmpty()) return
-        val faces = dao.faces().filterNot { it.weak }
-        val named = people.filter { !it.hidden && it.name != null }.mapNotNull { person ->
-            val theirs = faces.filter { it.personId == person.id }
-                .map { FaceVector(it.id, it.embedding.toVector(), current = person.id) }
-            if (theirs.isEmpty()) null else person.id to Matcher(theirs)
+    /** Moves the faces and tags of [groups] to one of them: one you made, else the largest. */
+    private suspend fun mergeInto(groups: List<List<FaceVector>>): Int {
+        val keep = groups.maxWith(compareBy<List<FaceVector>> { group -> group.any { it.owner != null } }.thenBy { it.size })
+        val into = keep.first().current!!
+        for (group in groups) {
+            if (group === keep) continue
+            val from = group.first().current!!
+            val ids = group.map { it.id }
+            ids.chunked(CHUNK).forEach {
+                dao.regroup(it, into, System.currentTimeMillis())
+                dao.markFresh(it)
+            }
+            dao.moveTags(from, into)
+            dao.dropTagsOf(from)
         }
-        val rejected = dao.rejections().groupBy({ it.faceId }, { it.personId })
-        val here = faces.groupBy { it.mediaId }.mapValues { (_, list) -> list.mapTo(HashSet()) { it.personId } }
-        for (face in faces.filter { it.personId in hidden }) {
-            val vector = face.embedding.toVector()
-            val others = here.getValue(face.mediaId)
-            val (person, likeness) = named
-                .filter { (id, _) -> id !in others && id !in rejected[face.id].orEmpty() }
-                .map { (id, matcher) -> id to matcher.closest(vector) }
-                .maxByOrNull { it.second } ?: continue
-            if (likeness < threshold) continue
-            dao.assign(listOf(face.id), person, byHand = false, at = System.currentTimeMillis())
-            others += person
-        }
+        return groups.size - 1
+    }
+
+    private suspend fun awaitQuiet() {
+        // No use starting over while you are still making changes.
+        do {
+            val last = edits
+            delay(QUIET_MS)
+        } while (edits != last)
     }
 
     private suspend fun apply(faces: List<FaceVector>, groups: List<Group>) {

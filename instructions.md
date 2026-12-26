@@ -84,7 +84,9 @@ What the owner asked for. Update this file when an instruction is added or chang
 - The People page does not show single faces as groups; a face you removed from someone still waits there.
 - Search indexing keeps going while faces are being grouped.
 - In a person’s photos, the pull-down bar also offers Not this person, Move to and Use as cover.
-- An option to rescan unnamed faces, including hidden people and one-photo faces.
+- An option to rescan unnamed faces (see the 2026-12-26 rule below: it only merges unnamed groups).
 - Mark what a rescan added. A person's photos sort like the album, and by when they were added.
 - Separate significant stretches of time with faded red lines.
 - Always install new builds on the phone, without asking.
+- From 2026-12-26: a rescan only merges unnamed groups, and never adds faces to people with names.
+- Face grouping defaults to 35% alike (stricter). Every slider in Settings shows its number.

@@ -145,6 +145,14 @@ private fun Section(title: String, choices: @Composable () -> Unit) {
     }
 }
 
+@Composable
+private fun SliderTitle(title: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, style = Type.title)
+        Text(value, style = Type.title, color = Theme.colors.accent)
+    }
+}
+
 /** The smallest face People shows, drawn at its true size within a photo. */
 @Composable
 private fun FaceSize(value: Float, onChange: (Float) -> Unit) {
@@ -152,7 +160,7 @@ private fun FaceSize(value: Float, onChange: (Float) -> Unit) {
     // What the finger is on; saved when it lifts.
     var dragged by remember(value) { mutableStateOf(value) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Smallest face in People", style = Type.title)
+        SliderTitle("Smallest face in People", "${(dragged * 1000).roundToInt() / 10f}%")
         BoxWithConstraints(
             Modifier.fillMaxWidth().aspectRatio(4f / 3).clip(controlShape).background(Theme.colors.surface),
             contentAlignment = Alignment.Center,
@@ -160,7 +168,7 @@ private fun FaceSize(value: Float, onChange: (Float) -> Unit) {
             Box(Modifier.size(maxWidth * dragged).clip(CircleShape).background(Theme.colors.accent))
         }
         Text(
-            "Faces narrower than this in a photo are ignored: ${(dragged * 1000).roundToInt() / 10f}% of its longer side.",
+            "Faces narrower than this share of a photo’s longer side are ignored.",
             color = Theme.colors.muted,
         )
         Slider(
@@ -179,10 +187,10 @@ private fun FaceMatch(value: Float, onChange: (Float) -> Unit) {
     val span = FACE_MATCHES.endInclusive - FACE_MATCHES.start
     var dragged by remember(value) { mutableStateOf(value) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Grouping faces", style = Type.title)
+        SliderTitle("Grouping faces", "${(dragged * 100).roundToInt()}% alike")
         Text(
-            "Same person in two groups? Move right. Different people mixed? Move left. " +
-                "Your names and corrections stay.",
+            "How alike faces must be to count as one person; higher is stricter. " +
+                "Your names and corrections stay, and people you named gain no faces from a change here.",
             color = Theme.colors.muted,
         )
         Slider(
