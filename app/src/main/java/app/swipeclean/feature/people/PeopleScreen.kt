@@ -177,7 +177,9 @@ fun PeopleScreen(
     onChooseAlbums: () -> Unit,
     onNameFaces: () -> Unit,
     modifier: Modifier = Modifier,
-    rescan: String? = null,
+    /** Set while the unnamed faces are being sorted again. */
+    rescanning: Float? = null,
+    rescanResult: String? = null,
     onRescan: () -> Unit = {},
 ) {
     var columns by rememberSaveable { mutableIntStateOf(3) }
@@ -267,6 +269,9 @@ fun PeopleScreen(
             TextAction("Albums", onChooseAlbums, filled = false)
         }
         if (scan != null) ScanProgress(scan)
+        if (rescanning != null) {
+            ProgressRow("Rescanning unnamed faces, ${(rescanning * 100).toInt()}%", rescanning)
+        }
         if (people != null && all.isEmpty()) {
             Message(
                 if (scan != null) "Looking for faces" else "No faces found",
@@ -325,13 +330,12 @@ fun PeopleScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                if (all.any { it.person.name == null }) {
+                if (rescanning == null && all.any { it.person.name == null }) {
                     item(key = "rescan", span = { GridItemSpan(maxLineSpan) }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            val running = rescan?.startsWith(RESCANNING) == true
-                            TextAction(if (running) rescan!! else "Rescan unnamed faces", onRescan, filled = false)
-                            if (rescan != null && !running) {
-                                Text(rescan, style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 6.dp))
+                            TextAction("Rescan unnamed faces", onRescan, filled = false)
+                            if (rescanResult != null) {
+                                Text(rescanResult, style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
@@ -410,18 +414,22 @@ fun PeopleScreen(
 @Composable
 private fun ScanProgress(scan: ScanState) {
     val total = scan.total
+    ProgressRow(
+        when {
+            total == null -> "Waiting to look for faces"
+            scan.grouping -> "Grouping faces, ${scan.done}%"
+            else -> "Looking for faces, ${scan.done} of $total photos"
+        },
+        if (total == null || total == 0) 0f else scan.done.toFloat() / total,
+    )
+}
+
+/** What is being done, over a thin bar of how far it has got. */
+@Composable
+private fun ProgressRow(label: String, done: Float) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            when {
-                total == null -> "Waiting to look for faces"
-                scan.grouping -> "Grouping faces, ${scan.done}%"
-                else -> "Looking for faces, ${scan.done} of $total photos"
-            },
-            style = Type.label,
-            color = Theme.colors.muted,
-        )
+        Text(label, style = Type.label, color = Theme.colors.muted)
         Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Theme.colors.control)) {
-            val done = if (total == null || total == 0) 0f else scan.done.toFloat() / total
             Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Theme.colors.accent))
         }
     }
