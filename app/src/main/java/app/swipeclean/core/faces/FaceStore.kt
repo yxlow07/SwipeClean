@@ -348,6 +348,12 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** The threshold the last full grouping used. Missing when one is owed. */
     private val grouped get() = File(crops.apply { mkdirs() }, "grouped")
 
+    /** Whether faces joining someone are news. Not during the first scan, when everything is. */
+    val marksNew: Boolean get() = grouped.exists()
+
+    /** You have looked at them: nothing of theirs is new any more. */
+    suspend fun seen(personId: Long) = lock.withLock { dao.clearFresh(personId) }
+
     fun forgetGrouping() {
         grouped.delete()
     }
@@ -410,7 +416,6 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                 }
                 merged = writing {
                     if (edits != seen) return@writing null
-                    dao.clearFresh()
                     val count = together.sumOf { indexes -> mergeInto(indexes.map { groups[it] }) }
                     dao.prunePeople()
                     number()
@@ -460,7 +465,11 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         val before = faces.associate { it.id to it.current }
         for (found in groups) {
             val person = found.person ?: dao.insert(Person())
-            found.faces.filter { before[it] != person }.chunked(CHUNK).forEach { dao.regroup(it, person, System.currentTimeMillis()) }
+            found.faces.filter { before[it] != person }.chunked(CHUNK).forEach {
+                dao.regroup(it, person, System.currentTimeMillis())
+                // Joining someone already there is news; making up a new group is not.
+                if (found.person != null && marksNew) dao.markFresh(it)
+            }
         }
         dao.prunePeople()
         number()

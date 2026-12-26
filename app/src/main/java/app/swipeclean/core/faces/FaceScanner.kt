@@ -49,6 +49,7 @@ class FaceScanner(
             if (todo.isEmpty()) return@withContext
             onProgress(0, todo.size)
             val models = createModels()
+            val marksNew = store.marksNew
             var matcher: Matcher? = null
             var seen = -1
             var done = 0
@@ -63,7 +64,7 @@ class FaceScanner(
                         seen = store.edits
                         matcher = Matcher(store.vectors(), threshold())
                     }
-                    for ((photo, picture, faces) in found) save(photo, picture, faces, matcher!!)
+                    for ((photo, picture, faces) in found) save(photo, picture, faces, matcher!!, marksNew)
                     store.number()
                 }
                 done += batch.size
@@ -71,7 +72,13 @@ class FaceScanner(
             }
         }
 
-    private suspend fun save(photo: MediaItem, picture: Bitmap?, found: List<FoundFace>, matcher: Matcher) {
+    private suspend fun save(
+        photo: MediaItem,
+        picture: Bitmap?,
+        found: List<FoundFace>,
+        matcher: Matcher,
+        marksNew: Boolean,
+    ) {
         val old = dao.facesOf(photo.id)
         val rejected = if (old.isEmpty()) emptyList() else dao.rejections()
         // The photo was edited: what you said about the same face still holds.
@@ -100,7 +107,7 @@ class FaceScanner(
                     crop = crop,
                     byHand = before?.byHand == true,
                     addedAt = before?.addedAt ?: System.currentTimeMillis(),
-                    fresh = before?.fresh == true,
+                    fresh = before?.fresh ?: marksNew,
                 ),
             )
             dao.reject(banned.map { Rejection(id, it) })

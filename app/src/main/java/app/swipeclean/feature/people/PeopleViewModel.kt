@@ -183,6 +183,11 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Clears their "new" marks. */
+    fun seen(person: Long) {
+        viewModelScope.launch { store.seen(person) }
+    }
+
     fun findAgain(person: Long) = edit { store.lookAgain(person) }
     fun setFavourite(person: Long, favourite: Boolean) = edit { store.setFavourite(person, favourite) }
 

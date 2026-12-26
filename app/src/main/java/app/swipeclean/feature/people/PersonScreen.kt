@@ -327,7 +327,7 @@ private fun FaceTile(crop: File, selected: Boolean, modifier: Modifier) {
     }
 }
 
-/** Marks what the last rescan added. */
+/** Marks what has joined them since you last looked. */
 @Composable
 private fun NewMark(modifier: Modifier) {
     Text(

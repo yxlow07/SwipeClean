@@ -130,6 +130,9 @@ interface FaceDao {
     @Query("UPDATE face SET fresh = 0")
     suspend fun clearFresh()
 
+    @Query("UPDATE face SET fresh = 0 WHERE personId = :personId")
+    suspend fun clearFresh(personId: Long)
+
     @Query("UPDATE face SET fresh = 1 WHERE id IN (:faceIds)")
     suspend fun markFresh(faceIds: List<Long>)
 
