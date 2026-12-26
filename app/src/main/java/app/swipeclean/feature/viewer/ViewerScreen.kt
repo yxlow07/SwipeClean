@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.filePath
 import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.thumbnailKey
 import app.swipeclean.ui.component.BinButton
@@ -75,14 +77,15 @@ import com.composables.icons.lucide.UserPlus
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.DoubleClickToZoomListener
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 
 /** Shares of the screen height. Up bins once half the photo is gone; a quick flick also counts. */
-private val HEADER = 68.dp
 private const val BIN_DISTANCE = 0.5f
 private const val FLICK_DISTANCE = 0.1f
 private const val CLOSE_DISTANCE = 0.2f
@@ -130,8 +133,7 @@ fun ViewerScreen(
 
     Column(modifier.fillMaxSize()) {
         val photo = shown
-        // A fixed height, so that the photo stays put when the action bar covers this.
-        Box(Modifier.fillMaxWidth().height(HEADER).zIndex(1f).background(Theme.colors.background)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).zIndex(1f).background(Theme.colors.background)) {
             IconAction(Lucide.ArrowLeft, "Back", onClose, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
             if (photo != null) {
                 Row(
@@ -151,25 +153,9 @@ fun ViewerScreen(
                     }
                 }
             }
-            if (actions && photo != null) {
-                val isLiked = photo.id in liked || photo.bucketName == LIKED_ALBUM
-                fun act(run: () -> Unit) = {
-                    actions = false
-                    run()
-                }
-                Row(
-                    Modifier.fillMaxSize().background(Theme.colors.background).padding(4.dp).testTag("actions"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
-                    BarAction(if (isLiked) "Liked" else "Like", Lucide.Heart, onClick = act { if (!isLiked) onLike(photo) })
-                    BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
-                    BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
-                    BarAction("Back to album", Lucide.ArrowLeft, onClick = act(onClose))
-                }
-            }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
             if (photos.isEmpty()) {
                 Message("Nothing left here", "Every photo in this album is in the bin.", action = "Back", onAction = onClose)
             } else {
@@ -199,6 +185,28 @@ fun ViewerScreen(
                 }
             }
         }
+            // Over the top of the photo and not above it, so the photo does not move.
+            if (actions && photo != null) {
+                val isLiked = photo.id in liked || photo.bucketName == LIKED_ALBUM
+                fun act(run: () -> Unit) = {
+                    actions = false
+                    run()
+                }
+                Column(Modifier.fillMaxWidth().zIndex(1f).background(Theme.colors.background).testTag("actions")) {
+                    Row(
+                        Modifier.fillMaxWidth().height(68.dp).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
+                        BarAction(if (isLiked) "Liked" else "Like", Lucide.Heart, onClick = act { if (!isLiked) onLike(photo) })
+                        BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
+                        BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
+                        BarAction("Back to album", Lucide.ArrowLeft, onClick = act(onClose))
+                    }
+                    Location(photo)
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
             if (photos.isNotEmpty()) {
                 BinButton({ shown?.let(onBin) }, Modifier.align(Alignment.BottomCenter))
@@ -207,6 +215,20 @@ fun ViewerScreen(
                 TextAction("Undo", { focus = onUndo() ?: -1L }, Modifier.align(Alignment.TopEnd).padding(end = 4.dp), filled = false)
             }
         }
+    }
+}
+
+/** Which album a photo is in, and where its file is. */
+@Composable
+private fun Location(photo: MediaItem) {
+    val resolver = LocalContext.current.contentResolver
+    // Asked for when shown: keeping every path in memory would be wasted on the few ever read.
+    val path by produceState("", photo.id) {
+        value = withContext(Dispatchers.IO) { resolver.filePath(photo.uri) }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(photo.bucketName, style = Type.label, maxLines = 1)
+        Text(path, style = Type.counter, color = Theme.colors.muted)
     }
 }
 
