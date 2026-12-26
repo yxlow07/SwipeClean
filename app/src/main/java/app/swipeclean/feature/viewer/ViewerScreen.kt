@@ -210,7 +210,7 @@ fun ViewerScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
-                        BarAction(if (isLiked) "Liked" else "Like", Lucide.Heart, onClick = act { if (!isLiked) onLike(photo) })
+                        BarAction(if (isLiked) "Unlike" else "Like", Lucide.Heart, onClick = act { onLike(photo) })
                         BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
                         BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
                         BarAction("Back to album", Lucide.ArrowLeft, onClick = act(onClose))

@@ -92,3 +92,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Face grouping defaults to 35% alike (stricter). Every slider in Settings shows its number.
 - "New" on a person means photos that joined them since you last looked; leaving their page clears it.
 - A group can be destroyed by breaking it up: each face becomes its own unnamed face.
+- A like can be taken back (double tap, or Unlike); the photo returns to the folder it came from.

@@ -67,6 +67,7 @@ private val looserFaceMatchKey = floatPreferencesKey("face_match")
 private val personFacesKey = booleanPreferencesKey("person_faces")
 private val personSortKey = stringPreferencesKey("person_sort")
 private val likesKey = stringSetPreferencesKey("likes")
+private val likedFromKey = stringSetPreferencesKey("liked_from")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 private val searchKey = booleanPreferencesKey("search_on")
 
@@ -87,6 +88,20 @@ class SettingsStore(private val context: Context) {
             preferences[likesKey] = change(old).mapTo(HashSet()) { it.toString() }
         }
     }
+
+    /** The folder each liked photo was moved out of. */
+    val likedFrom: Flow<Map<Long, String>> = context.store.data.map { folders(it) }
+
+    suspend fun updateLikedFrom(change: (Map<Long, String>) -> Map<Long, String>) {
+        context.store.edit { preferences ->
+            preferences[likedFromKey] = change(folders(preferences)).mapTo(HashSet()) { "${it.key}|${it.value}" }
+        }
+    }
+
+    private fun folders(preferences: Preferences): Map<Long, String> =
+        preferences[likedFromKey].orEmpty()
+            .mapNotNull { line -> line.substringBefore('|').toLongOrNull()?.let { it to line.substringAfter('|') } }
+            .toMap()
 
     /** Albums to look for faces in. Empty until you have chosen. */
     val faceAlbums: Flow<Set<Long>> = context.store.data.map { preferences ->

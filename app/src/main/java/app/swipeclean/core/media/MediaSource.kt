@@ -23,6 +23,7 @@ private const val PHOTOS_AND_VIDEOS =
 
 /** Liked photos are moved here, where every gallery app can see them. */
 const val LIKED_ALBUM = "SwipeClean Liked"
+private const val CAMERA = "DCIM/Camera/"
 
 private val projection = arrayOf(
     MediaColumns._ID,
@@ -87,8 +88,29 @@ class MediaSource(private val resolver: ContentResolver) : PhotoLibrary {
 
     /** Moves photos into the liked folder and returns the ones that moved. */
     suspend fun moveToLiked(ids: List<Long>): List<Long> = withContext(Dispatchers.IO) {
-        val folder = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, "Pictures/$LIKED_ALBUM/") }
-        uris(ids).filter { (_, uri) -> runCatching { resolver.update(uri, folder, null, null) > 0 }.getOrDefault(false) }.keys.toList()
+        uris(ids).filter { (_, uri) -> moveFile(uri, "Pictures/$LIKED_ALBUM/") }.keys.toList()
+    }
+
+    /** The folder each is in now, to put it back in later. */
+    suspend fun folders(ids: List<Long>): Map<Long, String> = withContext(Dispatchers.IO) {
+        uris(ids).mapNotNull { (id, uri) ->
+            resolver.query(uri, arrayOf(MediaColumns.RELATIVE_PATH), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0)?.let { folder -> id to folder } else null
+            }
+        }.toMap()
+    }
+
+    /**
+     * Moves photos out of the liked folder, each back where [from] says it was, or to the
+     * camera's folder when that is not known or Android will not take it there.
+     */
+    suspend fun moveBack(ids: List<Long>, from: Map<Long, String>): List<Long> = withContext(Dispatchers.IO) {
+        uris(ids).filter { (id, uri) -> from[id]?.let { moveFile(uri, it) } == true || moveFile(uri, CAMERA) }.keys.toList()
+    }
+
+    private fun moveFile(uri: Uri, folder: String): Boolean {
+        val values = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, folder) }
+        return runCatching { resolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
     }
 
     private suspend fun query(trashMatch: Int): List<MediaItem> = withContext(Dispatchers.IO) {
