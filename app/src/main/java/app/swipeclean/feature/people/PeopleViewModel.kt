@@ -95,6 +95,9 @@ fun peopleOf(
 private const val FACES_PAUSE_MILLIS = 500L
 private const val UNDO_DEPTH = 10
 
+/** How long the outcome of a rescan stays on screen. */
+private const val RESULT_MS = 4000L
+
 class PeopleViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as SwipeCleanApp
     private val store = app.faces
@@ -180,6 +183,9 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
             } finally {
                 rescanning.value = null
             }
+            // Long enough to read, then out of the way.
+            delay(RESULT_MS)
+            rescanResult.value = null
         }
     }
 
