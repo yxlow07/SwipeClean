@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -140,9 +143,9 @@ class ViewerGestureTest {
         show()
         viewer.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
         compose.waitForIdle()
-        compose.onNodeWithText("Tag people").assertExists()
+        compose.onNode(hasContentDescription("Tag people") and hasAnyAncestor(hasTestTag("actions"))).assertExists()
         assertEquals(0, closed)
-        compose.onNodeWithText("Back to album").performClick()
+        compose.onNode(hasContentDescription("Back to album") and hasAnyAncestor(hasTestTag("actions"))).performClick()
         compose.waitForIdle()
         assertEquals(1, closed)
         assertEquals(emptyList<Long>(), binned)
@@ -192,7 +195,7 @@ class ViewerGestureTest {
         pullDown()
         viewer.performTouchInput { swipe(Offset(right * 0.9f, centerY), Offset(right * 0.1f, centerY), 150) }
         compose.waitForIdle()
-        compose.onNodeWithText("Move to bin").performClick()
+        compose.onNode(hasContentDescription("Move to bin") and hasAnyAncestor(hasTestTag("actions"))).performClick()
         compose.waitForIdle()
         assertEquals(listOf(photos[1].id), binned)
     }
@@ -203,7 +206,7 @@ class ViewerGestureTest {
         pullDown()
         viewer.performTouchInput { swipeUp(startY = centerY, endY = top) }
         compose.waitForIdle()
-        compose.onNodeWithText("Tag people").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Tag people") and hasAnyAncestor(hasTestTag("actions"))).assertDoesNotExist()
         assertEquals(emptyList<Long>(), binned)
     }
 

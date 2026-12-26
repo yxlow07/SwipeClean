@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -53,9 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.swipeclean.core.media.Detail
 import app.swipeclean.core.media.LIKED_ALBUM
@@ -208,18 +205,23 @@ fun ViewerScreen(
                     val more = moreActions(photo)
                     if (more.isNotEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().height(68.dp).padding(4.dp),
+                            Modifier.fillMaxWidth().height(56.dp).padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             more.forEach { BarAction(it.label, it.icon, onClick = act(it.onClick)) }
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(68.dp).padding(4.dp),
+                        Modifier.fillMaxWidth().height(56.dp).padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         BarAction("Tag people", Lucide.UserPlus, onClick = act { onTag(photo) })
-                        BarAction(if (isLiked) "Unlike" else "Like", Lucide.Heart, onClick = act { onLike(photo) })
+                        BarAction(
+                            if (isLiked) "Unlike" else "Like",
+                            Lucide.Heart,
+                            if (isLiked) Theme.colors.bin else Theme.colors.text,
+                            onClick = act { onLike(photo) },
+                        )
                         BarAction("Info", Lucide.Info) { info = !info }
                         BarAction("Share", Lucide.Share2, onClick = act { context.share(listOf(photo)) })
                         BarAction("Move to bin", Lucide.Trash2, Theme.colors.bin, onClick = act { onBin(photo) })
@@ -275,6 +277,7 @@ private fun Location(photo: MediaItem) {
     }
 }
 
+/** Just the icon, with no box round it. The label is what a screen reader says. */
 @Composable
 private fun RowScope.BarAction(
     label: String,
@@ -284,14 +287,10 @@ private fun RowScope.BarAction(
 ) {
     UnstyledButton(
         onClick = onClick,
-        modifier = Modifier.weight(1f).fillMaxHeight().clip(controlShape).background(Theme.colors.control),
-        contentPadding = PaddingValues(horizontal = 2.dp),
+        modifier = Modifier.weight(1f).fillMaxHeight().clip(controlShape),
         indication = LocalIndication.current,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            UnstyledIcon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = color)
-            Text(label, style = Type.label.copy(fontSize = 11.sp), color = color, textAlign = TextAlign.Center, maxLines = 2)
-        }
+        UnstyledIcon(icon, contentDescription = label, modifier = Modifier.size(24.dp), tint = color)
     }
 }
 
