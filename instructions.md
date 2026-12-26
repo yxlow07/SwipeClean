@@ -83,3 +83,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - The action bar sits below the back button and photo info, and shows the album and full file path.
 - The People page does not show single faces as groups; a face you removed from someone still waits there.
 - Search indexing keeps going while faces are being grouped.
+- In a person’s photos, the pull-down bar also offers Not this person, Move to and Use as cover.

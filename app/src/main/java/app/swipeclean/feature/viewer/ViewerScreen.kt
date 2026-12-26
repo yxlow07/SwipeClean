@@ -61,6 +61,7 @@ import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.thumbnailKey
 import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.IconAction
+import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.controlShape
@@ -107,6 +108,8 @@ fun ViewerScreen(
     /** Who is in a photo, to show above it. */
     namesOf: (MediaItem) -> String = { "" },
     onTag: (MediaItem) -> Unit = {},
+    /** More actions for a photo, in a row of their own, such as those for the person being viewed. */
+    moreActions: (MediaItem) -> List<MenuAction> = { emptyList() },
 ) {
     val current by rememberUpdatedState(photos)
     val pager = rememberPagerState(
@@ -193,6 +196,15 @@ fun ViewerScreen(
                     run()
                 }
                 Column(Modifier.fillMaxWidth().zIndex(1f).background(Theme.colors.background).testTag("actions")) {
+                    val more = moreActions(photo)
+                    if (more.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().height(68.dp).padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            more.forEach { BarAction(it.label, it.icon, onClick = act(it.onClick)) }
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().height(68.dp).padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),

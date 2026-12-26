@@ -55,6 +55,7 @@ import app.swipeclean.feature.people.AlbumPicker
 import app.swipeclean.feature.people.NamingScreen
 import app.swipeclean.feature.people.PeopleScreen
 import app.swipeclean.feature.people.PeopleViewModel
+import app.swipeclean.feature.people.PersonPicker
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.TagDialog
 import app.swipeclean.feature.people.label
@@ -70,16 +71,19 @@ import app.swipeclean.feature.similar.SimilarScreen
 import app.swipeclean.feature.viewer.ViewerScreen
 import app.swipeclean.ui.component.BusyOverlay
 import app.swipeclean.ui.component.Choice
+import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.UndoBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
+import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.Images
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.UserMinus
 import com.composables.icons.lucide.Users
 import kotlinx.serialization.Serializable
 
@@ -422,7 +426,11 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                 entry<PersonViewerKey> { key ->
                     val people by faces.people.collectAsStateWithLifecycle()
                     val liked by model.liked.collectAsStateWithLifecycle()
-                    val photos = people?.firstOrNull { it.id == key.personId }?.photos
+                    val person = people?.firstOrNull { it.id == key.personId }
+                    val photos = person?.photos
+                    // The photo being moved to someone else.
+                    var moving by remember { mutableStateOf<MediaItem?>(null) }
+                    fun facesIn(photo: MediaItem) = person?.faces.orEmpty().filter { it.mediaId == photo.id }.map { it.id }
                     LaunchedEffect(people != null && photos == null) {
                         if (people != null && photos == null && backStack.lastOrNull() == key) back()
                     }
@@ -439,6 +447,38 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                             onUndo = model::undo,
                             onViewed = { model.lastViewedId = it },
                             onClose = ::back,
+                            moreActions = { photo ->
+                                val here = facesIn(photo)
+                                buildList {
+                                    add(MenuAction("Not this person", Lucide.UserMinus) {
+                                        if (here.isEmpty()) faces.untag(listOf(photo.id), key.personId)
+                                        else faces.remove(here, key.personId)
+                                    })
+                                    add(MenuAction("Move to…", Lucide.Users) { moving = photo })
+                                    if (here.isNotEmpty()) {
+                                        val cover = person.person.coverFaceId in here
+                                        add(MenuAction(if (cover) "Is the cover" else "Use as cover", Lucide.CircleUser) {
+                                            faces.setCover(key.personId, here.first())
+                                        })
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    moving?.let { photo ->
+                        val here = facesIn(photo)
+                        PersonPicker(
+                            "Move to",
+                            people.orEmpty().filter { it.id != key.personId && !it.person.hidden && it.listed },
+                            faces::crop,
+                            onDismiss = { moving = null },
+                            // Someone only tagged here has no face, so the tag is what moves.
+                            onPick = {
+                                if (here.isEmpty()) faces.moveTags(listOf(photo.id), key.personId, it.id)
+                                else faces.move(here, it.id)
+                            },
+                            // A new person needs a face to be known by.
+                            onNew = if (here.isEmpty()) null else ({ faces.move(here, null) }),
                         )
                     }
                 }
