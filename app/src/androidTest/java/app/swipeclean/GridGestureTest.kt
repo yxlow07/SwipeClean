@@ -1,11 +1,16 @@
 package app.swipeclean
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +23,7 @@ import app.swipeclean.core.data.ThemeMode
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.SortOrder
 import app.swipeclean.feature.grid.GridScreen
+import app.swipeclean.feature.grid.SelectableGrid
 import app.swipeclean.ui.theme.AppTheme
 import app.swipeclean.ui.theme.tokensFor
 import org.junit.Assert.assertEquals
@@ -65,6 +71,31 @@ class GridGestureTest {
 
     /** The middle of a tile in a three column grid. */
     private fun cell(width: Int, column: Int, row: Int) = Offset(width / 3f * (column + 0.5f), width / 3f * (row + 0.5f))
+
+    /** A line between stretches takes a row of its own, which must not shift what a touch picks. */
+    @Test
+    fun aTapPastALineOpensThePhotoUnderIt() {
+        compose.setContent {
+            AppTheme(tokensFor(ThemeMode.Dark, Accent.Cobalt)) {
+                SelectableGrid(
+                    items = photos,
+                    key = { it.id },
+                    state = rememberLazyGridState(),
+                    columns = 3,
+                    onColumns = {},
+                    selected = emptySet(),
+                    onSelected = {},
+                    onOpen = { opened += it.id },
+                    onHold = { _, _ -> },
+                    heading = { if (it.id <= 2) "First" else "Second" },
+                ) { _, _, tileModifier -> Box(tileModifier.testTag("tile")) }
+            }
+        }
+        compose.onAllNodesWithTag("tile")[2].performClick()
+        compose.onAllNodesWithTag("tile")[2].performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(3L, opened.last())
+    }
 
     @Test
     fun tapOpens() {

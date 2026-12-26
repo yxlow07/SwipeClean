@@ -285,6 +285,10 @@ class FaceStoreTest {
 
         assertEquals(2, store.rescanUnnamed(0.30f))
         assertEquals(apart, who(removed))
+        // Only what the rescan moved is marked, and it says when.
+        val marked = store.faces.first().filter { it.fresh }
+        assertEquals(setOf(loneFace, hiddenFace), marked.mapTo(HashSet()) { it.id })
+        assertEquals(true, marked.all { it.addedAt > 0 })
         assertEquals(listOf(ann, ann), listOf(who(loneFace), who(hiddenFace)))
         assertEquals(stranger, who(strangerFace))
         assertEquals(true, dao.people().single { it.id == stranger }.hidden)

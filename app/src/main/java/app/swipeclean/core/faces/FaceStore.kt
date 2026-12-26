@@ -146,7 +146,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
 
         val (face, new) = best
         if (face != null) {
-            dao.assign(listOf(face.id), personId, byHand = true)
+            dao.assign(listOf(face.id), personId, byHand = true, at = System.currentTimeMillis())
         } else if (new != null) {
             val name = "${UUID.randomUUID()}.jpg"
             savePicture(new, crop(name))
@@ -163,6 +163,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                     personId = personId,
                     crop = name,
                     byHand = true,
+                    addedAt = System.currentTimeMillis(),
                 ),
             )
         }
@@ -181,7 +182,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         dao.lock(listOf(into))
         val moved = dao.faces().filter { it.personId == from }.map { it.id }
         moved.chunked(CHUNK).forEach {
-            dao.assign(it, into, byHand = true)
+            dao.assign(it, into, byHand = true, at = System.currentTimeMillis())
             dao.unreject(it, into)
         }
         val old = dao.people().firstOrNull { it.id == from }
@@ -196,7 +197,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         val target = to ?: dao.insert(Person())
         dao.lock(listOf(target))
         faceIds.chunked(CHUNK).forEach {
-            dao.assign(it, target, byHand = true)
+            dao.assign(it, target, byHand = true, at = System.currentTimeMillis())
             dao.unreject(it, target)
         }
         // Someone you made yourself is listed even with a single face.
@@ -214,7 +215,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             ?: dao.insert(Person(name = wanted))
         dao.lock(listOf(target))
         faceIds.chunked(CHUNK).forEach {
-            dao.assign(it, target, byHand = true)
+            dao.assign(it, target, byHand = true, at = System.currentTimeMillis())
             dao.unreject(it, target)
         }
     }
@@ -240,7 +241,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         dao.reject(faceIds.map { Rejection(it, from) })
         // Numbered, so it is listed, and set by hand, so grouping leaves it where it is.
         val other = dao.insert(Person(number = nextNumber()))
-        faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = true) }
+        faceIds.chunked(CHUNK).forEach { dao.assign(it, other, byHand = true, at = System.currentTimeMillis()) }
         return other
     }
 
@@ -248,9 +249,9 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     suspend fun putBack(removed: Removed) = editing {
         val id = removed.person.id
         if (dao.people().none { it.id == id }) dao.insert(removed.person)
-        removed.faces.map { it.id }.chunked(CHUNK).forEach {
-            dao.assign(it, id, byHand = true)
-            dao.unreject(it, id)
+        removed.faces.forEach {
+            dao.assign(listOf(it.id), id, byHand = true, at = it.addedAt)
+            dao.unreject(listOf(it.id), id)
         }
         if (removed.tags.isNotEmpty()) dao.tag(removed.tags)
         // Whoever held the faces meanwhile may have been numbered, so pruning would keep them.
@@ -275,7 +276,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     private suspend fun addTags(mediaIds: List<Long>, personId: Long) {
         // Who they are is now your word, which regrouping leaves alone.
         dao.lock(listOf(personId))
-        dao.tag(mediaIds.map { Tag(it, personId) })
+        dao.tag(mediaIds.map { Tag(it, personId, addedAt = System.currentTimeMillis()) })
     }
 
     /** They are not in these photos: tags go, and so does any face found for them there. */
@@ -396,6 +397,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     suspend fun rescanUnnamed(threshold: Float, onProgress: (Float) -> Unit = {}): Int {
         val before = writing {
             val before = dao.faces().associate { it.id to it.personId }
+            dao.clearFresh()
             dao.releaseSingles()
             dao.lookAgainEverywhere()
             edits++
@@ -407,7 +409,9 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             dao.prunePeople()
             number()
             edits++
-            dao.faces().count { before[it.id] != null && before[it.id] != it.personId }
+            val moved = dao.faces().filter { before[it.id] != null && before[it.id] != it.personId }.map { it.id }
+            moved.chunked(CHUNK).forEach { dao.markFresh(it) }
+            moved.size
         }
     }
 
@@ -432,7 +436,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                 .map { (id, matcher) -> id to matcher.closest(vector) }
                 .maxByOrNull { it.second } ?: continue
             if (likeness < threshold) continue
-            dao.assign(listOf(face.id), person, byHand = false)
+            dao.assign(listOf(face.id), person, byHand = false, at = System.currentTimeMillis())
             others += person
         }
     }
@@ -441,7 +445,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         val before = faces.associate { it.id to it.current }
         for (found in groups) {
             val person = found.person ?: dao.insert(Person())
-            found.faces.filter { before[it] != person }.chunked(CHUNK).forEach { dao.regroup(it, person) }
+            found.faces.filter { before[it] != person }.chunked(CHUNK).forEach { dao.regroup(it, person, System.currentTimeMillis()) }
         }
         dao.prunePeople()
         number()

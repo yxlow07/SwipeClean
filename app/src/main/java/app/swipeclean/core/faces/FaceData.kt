@@ -43,6 +43,10 @@ class Face(
     val crop: String,
     /** You said who this is. */
     val byHand: Boolean = false,
+    /** When it became this person's. Zero for faces from before this was noted. */
+    @ColumnInfo(defaultValue = "0") val addedAt: Long = 0,
+    /** Put where it is by the last rescan. */
+    @ColumnInfo(defaultValue = "0") val fresh: Boolean = false,
 )
 
 /** "This face is not that person." */
@@ -56,6 +60,8 @@ data class Tag(
     val personId: Long,
     /** Whether their face has been searched for in this photo. */
     @ColumnInfo(defaultValue = "0") val looked: Boolean = false,
+    /** When you said so. */
+    @ColumnInfo(defaultValue = "0") val addedAt: Long = 0,
 )
 
 /** A photo that has been looked at, with or without faces in it. */
@@ -65,14 +71,14 @@ data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
 data class FaceCount(val personId: Long, val faces: Int)
 
 /** A face without its embedding, which is all a screen needs. */
-data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false)
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false, val addedAt: Long = 0, val fresh: Boolean = false)
 
 @Dao
 interface FaceDao {
     @Query("SELECT * FROM person")
     fun observePeople(): Flow<List<Person>>
 
-    @Query("SELECT id, mediaId, personId, score, size, crop, byHand FROM face")
+    @Query("SELECT id, mediaId, personId, score, size, crop, byHand, addedAt, fresh FROM face")
     fun observeFaces(): Flow<List<FaceRef>>
 
     @Query("SELECT * FROM person")
@@ -118,11 +124,17 @@ interface FaceDao {
     @Query("DELETE FROM rejection WHERE faceId IN (:faceIds) AND personId = :personId")
     suspend fun unreject(faceIds: List<Long>, personId: Long)
 
-    @Query("UPDATE face SET personId = :personId, byHand = :byHand WHERE id IN (:faceIds)")
-    suspend fun assign(faceIds: List<Long>, personId: Long, byHand: Boolean)
+    @Query("UPDATE face SET personId = :personId, byHand = :byHand, addedAt = :at, fresh = 0 WHERE id IN (:faceIds)")
+    suspend fun assign(faceIds: List<Long>, personId: Long, byHand: Boolean, at: Long)
 
-    @Query("UPDATE face SET personId = :personId WHERE id IN (:faceIds)")
-    suspend fun regroup(faceIds: List<Long>, personId: Long)
+    @Query("UPDATE face SET fresh = 0")
+    suspend fun clearFresh()
+
+    @Query("UPDATE face SET fresh = 1 WHERE id IN (:faceIds)")
+    suspend fun markFresh(faceIds: List<Long>)
+
+    @Query("UPDATE face SET personId = :personId, addedAt = :at WHERE id IN (:faceIds)")
+    suspend fun regroup(faceIds: List<Long>, personId: Long, at: Long)
 
     @Query("DELETE FROM face WHERE id IN (:faceIds)")
     suspend fun deleteFaces(faceIds: List<Long>)

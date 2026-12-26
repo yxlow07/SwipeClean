@@ -7,6 +7,15 @@ enum class SortOrder(val label: String) {
     val needsFeatures get() = this == Similar || this == Blurriest
 }
 
+/** The album orders, and when each photo became this person's. */
+enum class PersonSort(val label: String) {
+    Newest("Newest"), Oldest("Oldest"), Largest("Largest"), Similar("Similar"), Blurriest("Blurriest"),
+    People("People"), Added("Added");
+
+    /** These need the photos to have been looked at first. */
+    val needsFeatures get() = this == Similar || this == Blurriest
+}
+
 data class Album(
     val id: Long,
     val name: String,

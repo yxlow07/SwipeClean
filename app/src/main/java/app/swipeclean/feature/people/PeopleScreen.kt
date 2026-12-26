@@ -256,6 +256,8 @@ fun PeopleScreen(
             }
             Text(person.label, style = Type.body, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
             Text(photoCount(person.photos.size), style = Type.label, color = Theme.colors.muted, maxLines = 1)
+            val added = person.fresh.size
+            if (added > 0) Text("$added new", style = Type.label, color = Theme.colors.accent, maxLines = 1)
         }
     }
 

@@ -4,13 +4,14 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import app.swipeclean.core.faces.SAME_PERSON
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.swipeclean.core.faces.SAME_PERSON
+import app.swipeclean.core.media.PersonSort
 import app.swipeclean.core.media.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -45,6 +46,7 @@ data class Settings(
     val faceMatch: Float = SAME_PERSON,
     /** A person's page shows their faces instead of whole photos. */
     val personFaces: Boolean = false,
+    val personSort: PersonSort = PersonSort.Newest,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -58,6 +60,7 @@ private val albumColumnsKey = intPreferencesKey("album_columns")
 private val faceSizeKey = floatPreferencesKey("min_face_size")
 private val faceMatchKey = floatPreferencesKey("face_match")
 private val personFacesKey = booleanPreferencesKey("person_faces")
+private val personSortKey = stringPreferencesKey("person_sort")
 private val likesKey = stringSetPreferencesKey("likes")
 private val faceAlbumsKey = stringSetPreferencesKey("face_albums")
 private val searchKey = booleanPreferencesKey("search_on")
@@ -108,6 +111,7 @@ class SettingsStore(private val context: Context) {
             preferences[faceMatchKey] = new.faceMatch
             preferences[albumColumnsKey] = new.albumColumns
             preferences[personFacesKey] = new.personFaces
+            preferences[personSortKey] = new.personSort.name
         }
     }
 
@@ -123,6 +127,7 @@ class SettingsStore(private val context: Context) {
             faceMatch = preferences[faceMatchKey] ?: defaults.faceMatch,
             albumColumns = preferences[albumColumnsKey] ?: defaults.albumColumns,
             personFaces = preferences[personFacesKey] ?: defaults.personFaces,
+            personSort = preferences[personSortKey].toEnum(defaults.personSort),
         )
     }
 
