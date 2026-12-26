@@ -82,3 +82,4 @@ Format: what happened, why, how to avoid it.
 - Answered "pull down to view actions" with the same popup menu as holding. It should have been a bar at the top. **Avoid:** a gesture from an edge opens something at that edge.
 - Face grouping: the last step ran on one core with no progress, and held the lock that text indexing waited for, so both looked stuck. Time each step at the real library size, show progress for anything slow, and hold a shared lock only for the part that needs it.
 - Text indexing: one image under 32 px made ML Kit throw and stopped the whole pass. Check a library’s input limits, and try tiny and odd-shaped images. Read the log for failures before explaining why a job is not running.
+- Pull-down bar: it lacked the person actions its hold menu had. When a screen offers actions in one place, offer the same ones in the other.
