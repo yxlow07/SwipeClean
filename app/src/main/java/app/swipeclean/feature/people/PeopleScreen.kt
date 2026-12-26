@@ -82,6 +82,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Merge
 import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.Ungroup
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
@@ -181,6 +182,8 @@ fun PeopleScreen(
     rescanning: Float? = null,
     rescanResult: String? = null,
     onRescan: () -> Unit = {},
+    /** Destroys a group, leaving each face on its own. */
+    onBreakUp: (Long) -> Unit = {},
 ) {
     var columns by rememberSaveable { mutableIntStateOf(3) }
     val count by rememberUpdatedState(columns)
@@ -377,6 +380,12 @@ fun PeopleScreen(
                             MenuAction("Merge with…", Lucide.Merge) { merging = person },
                             if (person.person.hidden) MenuAction("Show again", Lucide.Eye) { onHide(person.id, false) }
                             else MenuAction("Hide", Lucide.EyeOff) { onHide(person.id, true) },
+                            MenuAction(
+                                "Break up group",
+                                Lucide.Ungroup,
+                                destructive = true,
+                                confirm = "Tap again to break up",
+                            ) { onBreakUp(person.id) },
                         ),
                         onDismiss = { menu = null },
                         at = at,

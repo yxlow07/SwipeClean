@@ -358,4 +358,18 @@ class FaceStoreTest {
         store.seen(one)
         assertEquals(listOf(theirs), dao.faces().filter { it.fresh }.map { it.id })
     }
+
+    @Test
+    fun breakingUpAGroupLeavesEachFaceOnItsOwn() = runBlocking {
+        val ann = ann()
+
+        store.breakUp(ann)
+
+        val faces = dao.faces()
+        assertEquals(3, faces.map { it.personId }.toSet().size)
+        assertEquals(false, faces.any { it.byHand })
+        assertEquals(listOf(null, null, null), dao.people().map { it.name })
+        // Nothing stops a rescan from putting the ones that are alike together again.
+        assertEquals(2, store.mergeUnnamed(0.35f))
+    }
 }

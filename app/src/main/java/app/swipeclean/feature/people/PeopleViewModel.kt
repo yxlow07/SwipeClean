@@ -248,6 +248,11 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         store.merge(from, into)
     }
     fun move(faces: List<Long>, to: Long?) = edit { store.move(faces, to) }
+    fun breakUp(person: Long) = edit {
+        // There is nobody left to put a removed face back with.
+        forgetRemovals()
+        store.breakUp(person)
+    }
     fun remove(faces: List<Long>, from: Long) = edit { keep(store.remove(faces, from)) }
     fun setHidden(person: Long, hidden: Boolean) = edit { store.setHidden(person, hidden) }
     fun setCover(person: Long, face: Long) = edit { store.setCover(person, face) }
