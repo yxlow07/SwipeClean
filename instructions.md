@@ -97,3 +97,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Store only where a face is, not pictures of it. Cut hidden and other faces when they are opened.
 - Settings can clear the Similar and search indexes; people, names, tags, likes and the bin are never cleared by it.
 - The pull-down bar has an Info button that shows the file's metadata.
+- Pull-down bar buttons are plain icons with no text, boxes or borders, like Samsung Gallery.
