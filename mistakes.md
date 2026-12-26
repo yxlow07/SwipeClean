@@ -80,3 +80,5 @@ Format: what happened, why, how to avoid it.
 - Buttons filled with the panel colour, or not filled at all, looked like plain text in dark mode. Check controls in every theme before calling a screen done.
 - Started a second test run while the first was still going; they fought over files and overloaded the emulator. One run at a time.
 - Answered "pull down to view actions" with the same popup menu as holding. It should have been a bar at the top. **Avoid:** a gesture from an edge opens something at that edge.
+- Face grouping: the last step ran on one core with no progress, and held the lock that text indexing waited for, so both looked stuck. Time each step at the real library size, show progress for anything slow, and hold a shared lock only for the part that needs it.
+- Text indexing: one image under 32 px made ML Kit throw and stopped the whole pass. Check a library’s input limits, and try tiny and odd-shaped images. Read the log for failures before explaining why a job is not running.
