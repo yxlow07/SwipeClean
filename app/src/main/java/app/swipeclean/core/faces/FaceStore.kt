@@ -90,6 +90,18 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         change(personId) { it.copy(name = name.trim().ifEmpty { null }) }
     }
 
+    /**
+     * Destroys a group: each of its faces becomes an unnamed one of its own, to be sorted
+     * again. The name and tags go; the photos are not touched.
+     */
+    suspend fun breakUp(personId: Long) = editing {
+        for (face in dao.faces().filter { it.personId == personId }) {
+            dao.assign(listOf(face.id), dao.insert(Person()), byHand = false, at = face.addedAt)
+        }
+        dao.dropTagsOf(personId)
+        dao.deletePerson(personId)
+    }
+
     suspend fun setHidden(personId: Long, hidden: Boolean) = editing {
         dao.lock(listOf(personId))
         change(personId) { it.copy(hidden = hidden) }

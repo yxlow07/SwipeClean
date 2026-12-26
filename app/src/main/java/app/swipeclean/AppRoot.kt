@@ -337,6 +337,7 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                                 onRename = faces::rename,
                                 onMerge = faces::merge,
                                 onHide = faces::setHidden,
+                                onBreakUp = faces::breakUp,
                                 onFavourite = faces::setFavourite,
                             rescanning = faces.rescanning.collectAsStateWithLifecycle().value,
                             rescanResult = faces.rescanResult.collectAsStateWithLifecycle().value,
