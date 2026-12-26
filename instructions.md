@@ -85,3 +85,5 @@ What the owner asked for. Update this file when an instruction is added or chang
 - Search indexing keeps going while faces are being grouped.
 - In a person’s photos, the pull-down bar also offers Not this person, Move to and Use as cover.
 - An option to rescan unnamed faces, including hidden people and one-photo faces.
+- Mark what a rescan added. A person's photos sort like the album, and by when they were added.
+- Separate significant stretches of time with faded red lines.

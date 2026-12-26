@@ -99,6 +99,8 @@ class FaceScanner(
                     personId = person,
                     crop = crop,
                     byHand = before?.byHand == true,
+                    addedAt = before?.addedAt ?: System.currentTimeMillis(),
+                    fresh = before?.fresh == true,
                 ),
             )
             dao.reject(banned.map { Rejection(id, it) })

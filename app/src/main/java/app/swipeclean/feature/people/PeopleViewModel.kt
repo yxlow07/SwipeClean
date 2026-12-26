@@ -37,7 +37,15 @@ import kotlinx.coroutines.launch
 val Person.label: String get() = name ?: number?.let { "Face $it" } ?: "Unnamed"
 
 /** One person with those of their faces whose photos can be shown. */
-data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: List<MediaItem>) {
+data class PersonInfo(
+    val person: Person,
+    val faces: List<FaceRef>,
+    val photos: List<MediaItem>,
+    /** When each photo became theirs, by media id. Missing or zero if that was not noted. */
+    val added: Map<Long, Long> = emptyMap(),
+) {
+    /** Photos the last rescan gave them. */
+    val fresh: Set<Long> get() = faces.filter { it.fresh }.mapTo(HashSet()) { it.mediaId }
     val id: Long get() = person.id
     val label: String get() = person.label
     /**
@@ -68,12 +76,19 @@ fun peopleOf(
         .filter { it.mediaId in byId && (it.size >= minSize || (it.mediaId to it.personId) in said) }
         .groupBy { it.personId }
     val tagged = tags.groupBy({ it.personId }, { it.mediaId })
+    val saidAt = tags.associate { (it.mediaId to it.personId) to it.addedAt }
     return people.mapNotNull { person ->
         val mine = grouped[person.id].orEmpty()
         val photos = (mine.map { it.mediaId } + tagged[person.id].orEmpty())
             .distinct().mapNotNull(byId::get).sortedByDescending { it.takenAt }
         if (photos.isEmpty()) return@mapNotNull null
-        PersonInfo(person, mine, photos)
+        // The first time each photo was theirs, whether by a face or by your word.
+        val facesAt = mine.groupBy({ it.mediaId }, { it.addedAt })
+        val added = photos.associate { photo ->
+            val times = facesAt[photo.id].orEmpty() + listOfNotNull(saidAt[photo.id to person.id])
+            photo.id to (times.minOrNull() ?: 0L)
+        }
+        PersonInfo(person, mine, photos, added)
     }.sortedWith(compareByDescending<PersonInfo> { it.person.favourite }.thenByDescending { it.photos.size })
 }
 

@@ -59,6 +59,7 @@ import app.swipeclean.feature.people.PersonPicker
 import app.swipeclean.feature.people.PersonScreen
 import app.swipeclean.feature.people.TagDialog
 import app.swipeclean.feature.people.label
+import app.swipeclean.feature.people.ordered
 import app.swipeclean.feature.permission.PermissionScreen
 import app.swipeclean.feature.permission.SelectedOnlyNotice
 import app.swipeclean.feature.search.IndexSection
@@ -398,7 +399,15 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                         if (people != null && person == null && backStack.lastOrNull() == key) back()
                     }
                     if (person != null) {
+                        val sort = settings.personSort
+                        val known by model.known.collectAsStateWithLifecycle()
+                        val names = namesByPhoto()
+                        val ordered = remember(person, sort, known, names) { person.ordered(sort, known, names) }
+                        LaunchedEffect(sort, person.photos) { if (sort.needsFeatures) model.analyse(person.photos) }
                         PersonScreen(
+                            photos = ordered,
+                            sort = sort,
+                            onSort = { order -> model.update { it.copy(personSort = order) } },
                             person = person,
                             others = people.orEmpty().filter { it.id != person.id && !it.person.hidden },
                             crop = faces::crop,
@@ -429,14 +438,19 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
                     val people by faces.people.collectAsStateWithLifecycle()
                     val liked by model.liked.collectAsStateWithLifecycle()
                     val person = people?.firstOrNull { it.id == key.personId }
-                    val photos = person?.photos
+                    val known by model.known.collectAsStateWithLifecycle()
+                    val names = namesByPhoto()
+                    // The order of the grid it was opened from.
+                    val photos = remember(person, settings.personSort, known, names) {
+                        person?.ordered(settings.personSort, known, names)
+                    }
                     // The photo being moved to someone else.
                     var moving by remember { mutableStateOf<MediaItem?>(null) }
                     fun facesIn(photo: MediaItem) = person?.faces.orEmpty().filter { it.mediaId == photo.id }.map { it.id }
                     LaunchedEffect(people != null && photos == null) {
                         if (people != null && photos == null && backStack.lastOrNull() == key) back()
                     }
-                    if (photos != null) {
+                    if (person != null && photos != null) {
                         ViewerScreen(
                             namesOf = namesOf(),
                             onTag = { tag(listOf(it)) },

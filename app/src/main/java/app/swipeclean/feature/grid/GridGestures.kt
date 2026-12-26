@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.toIntRect
 /** How far two fingers must spread or close to change the number of columns by one. */
 private const val PINCH_STEP = 1.25f
 
-/** The photo under [point], if there is one. */
-fun LazyGridState.indexAt(point: Offset): Int? {
+/** The key of the tile under [point], if there is one. */
+fun LazyGridState.keyAt(point: Offset): Any? {
     // Item offsets are measured from the start of the content, which the viewport begins before.
     val target = point.round() + IntOffset(0, layoutInfo.viewportStartOffset)
-    return layoutInfo.visibleItemsInfo.firstOrNull { it.size.toIntRect().contains(target - it.offset) }?.index
+    return layoutInfo.visibleItemsInfo.firstOrNull { it.size.toIntRect().contains(target - it.offset) }?.key
 }
 
 /** Two fingers apart shows fewer, larger photos. Seen before scrolling, so the two don't fight. */

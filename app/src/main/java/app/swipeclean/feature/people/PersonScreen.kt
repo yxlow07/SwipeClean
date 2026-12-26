@@ -3,6 +3,7 @@ package app.swipeclean.feature.people
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,8 +32,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.media.MediaItem
+import app.swipeclean.core.media.PersonSort
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.feature.grid.SelectableGrid
 import app.swipeclean.ui.component.BinButton
@@ -43,6 +48,7 @@ import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
 import app.swipeclean.ui.component.share
 import app.swipeclean.ui.theme.Theme
+import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.Lucide
@@ -52,6 +58,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserMinus
 import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.Users
+import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
 import java.io.File
@@ -89,6 +96,10 @@ fun PersonScreen(
     modifier: Modifier = Modifier,
     faces: Boolean = false,
     onFaces: (Boolean) -> Unit = {},
+    /** [person]'s photos in the order of [sort]. */
+    photos: List<MediaItem> = person.photos,
+    sort: PersonSort = PersonSort.Newest,
+    onSort: (PersonSort) -> Unit = {},
 ) {
     // Someone only tagged has no faces to show, whatever view was last chosen.
     val faceMode = faces && person.faces.isNotEmpty()
@@ -101,14 +112,27 @@ fun PersonScreen(
     var moving by remember { mutableStateOf<List<Long>?>(null) }
     val context = LocalContext.current
 
-    val entries = remember(person, faceMode) {
+    val entries = remember(person, photos, sort, faceMode) {
         if (faceMode) {
-            val photos = person.photos.associateBy { it.id }
-            person.faces.map { Entry(it.id, photos.getValue(it.mediaId), it) }
-                .sortedByDescending { it.photo.takenAt }
+            val places = photos.withIndex().associate { it.value.id to it.index }
+            val byId = photos.associateBy { it.id }
+            val all = person.faces.mapNotNull { face -> byId[face.mediaId]?.let { Entry(face.id, it, face) } }
+            // Each face has its own time of being added.
+            if (sort == PersonSort.Added) all.sortedByDescending { it.face!!.addedAt }
+            else all.sortedBy { places[it.photo.id] }
         } else {
-            person.photos.map { Entry(it.id, it, null) }
+            photos.map { Entry(it.id, it, null) }
         }
+    }
+    val fresh = remember(person) { person.fresh }
+    val heading: (Entry) -> String? = remember(person, sort) {
+        { entry -> stretch(sort, entry.photo.takenAt, entry.face?.addedAt ?: person.added[entry.photo.id] ?: 0L) }
+    }
+    val grid = rememberLazyGridState()
+    var shownSort by rememberSaveable { mutableStateOf(sort) }
+    LaunchedEffect(sort) {
+        if (sort != shownSort) grid.scrollToItem(0)
+        shownSort = sort
     }
     // Something selected may have just been moved away.
     val chosen = entries.filter { it.key in selected }
@@ -178,11 +202,23 @@ fun PersonScreen(
             Spacer(Modifier.weight(1f))
             if (person.person.favourite) FavouriteStar({ onFavourite(false) })
         }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PersonSort.entries.forEach { order ->
+                Choice(order.label, order == sort) {
+                    onSort(order)
+                    selected = emptySet()
+                }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             SelectableGrid(
                 items = entries,
                 key = { it.key },
-                state = rememberLazyGridState(),
+                state = grid,
+                heading = heading,
                 columns = columns,
                 onColumns = onColumns,
                 selected = selected,
@@ -197,6 +233,7 @@ fun PersonScreen(
                     } else {
                         FaceTile(crop(entry.face), isSelected, Modifier.fillMaxSize())
                     }
+                    if (entry.face?.fresh ?: (entry.photo.id in fresh)) NewMark(Modifier.align(Alignment.TopStart))
                     // While selecting, a tap picks.
                     if (removing && !selecting) {
                         RemoveButton(person.label, Modifier.align(Alignment.BottomStart)) { notThem(listOf(entry)) }
@@ -288,6 +325,18 @@ private fun FaceTile(crop: File, selected: Boolean, modifier: Modifier) {
         AsyncImage(crop, "Face", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (selected) SelectionMark()
     }
+}
+
+/** Marks what the last rescan added. */
+@Composable
+private fun NewMark(modifier: Modifier) {
+    Text(
+        "New",
+        style = Type.label.copy(fontSize = 11.sp),
+        color = Theme.colors.onAccent,
+        modifier = modifier.padding(4.dp).clip(CircleShape).background(Theme.colors.accent)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** One tap takes this person out of the photo; the bar that follows undoes it. */

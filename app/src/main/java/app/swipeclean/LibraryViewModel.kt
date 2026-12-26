@@ -174,6 +174,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         .filterNotNull()
         .distinctUntilChanged()
 
+    /** What is known about the look of each photo, for orders outside an album. */
+    val known: StateFlow<Map<Long, Features>> =
+        settledFeatures.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun analyse(photos: List<MediaItem>) = app.indexer.start(photos.filterNot { it.isVideo })
+
     /**
      * The open album in the chosen order, binned photos included. Binning therefore never
      * changes the order, and undo puts a photo back where it was.
