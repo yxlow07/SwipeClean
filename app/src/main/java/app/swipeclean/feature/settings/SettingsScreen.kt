@@ -1,50 +1,57 @@
 package app.swipeclean.feature.settings
 
 import android.content.Intent
-import app.swipeclean.core.data.FACE_MATCHES
-import androidx.compose.foundation.layout.Row
-import kotlin.math.roundToInt
-import app.swipeclean.ui.component.controlShape
-import app.swipeclean.ui.component.Slider
-import app.swipeclean.core.data.FACE_SIZES
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings as SystemSettings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.swipeclean.core.data.Accent
+import app.swipeclean.core.data.FACE_MATCHES
+import app.swipeclean.core.data.FACE_SIZES
 import app.swipeclean.core.data.Settings
+import app.swipeclean.core.data.StorageUse
 import app.swipeclean.core.data.ThemeMode
-import app.swipeclean.core.media.photoCount
+import app.swipeclean.core.data.Use
 import app.swipeclean.core.data.retentionChoices
+import app.swipeclean.core.data.storageUse
+import app.swipeclean.core.media.formatSize
+import app.swipeclean.core.media.photoCount
 import app.swipeclean.ui.component.Choice
+import app.swipeclean.ui.component.Slider
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
+import app.swipeclean.ui.component.controlShape
 import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import com.composeunstyled.Text
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
@@ -112,6 +119,7 @@ fun SettingsScreen(
             FaceSize(settings.minFaceSize) { size -> onChange { it.copy(minFaceSize = size) } }
             FaceMatch(settings.faceMatch) { match -> onChange { it.copy(faceMatch = match) } }
             ResetPeople(onResetPeople)
+            Storage()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Confirmation dialogs", style = Type.title)
                 Text(
@@ -205,6 +213,32 @@ private fun FaceMatch(value: Float, onChange: (Float) -> Unit) {
             Text("Stricter", color = Theme.colors.muted)
             Text("Looser", color = Theme.colors.muted)
         }
+    }
+}
+
+/** Where the app's data goes. Measured each time Settings is opened. */
+@Composable
+private fun Storage() {
+    val context = LocalContext.current
+    val use by produceState<StorageUse?>(null) { value = withContext(Dispatchers.IO) { storageUse(context) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Storage", style = Type.title)
+        val measured = use
+        if (measured == null) {
+            Text("Measuring…", color = Theme.colors.muted)
+        } else {
+            measured.kinds.forEach { UseRow(it) }
+            Text("Largest files", style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 8.dp))
+            measured.largest.forEach { UseRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun UseRow(use: Use) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(use.name, modifier = Modifier.weight(1f))
+        Text(formatSize(use.bytes), style = Type.counter, color = Theme.colors.muted)
     }
 }
 
