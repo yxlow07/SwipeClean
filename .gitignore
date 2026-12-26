@@ -1,11 +1,30 @@
+# Build output and tool caches
 .gradle/
 build/
 .kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Machine and editor files
 .idea/
 *.iml
 local.properties
-captures/
+.DS_Store
+Thumbs.db
+
+# Packages, keys and logs
 *.apk
 *.aab
+*.apks
 *.jks
 *.keystore
+*.hprof
+*.log
+*.bundle
+
+# AI models: large, and two may not be redistributed. fetch-models.ps1 downloads them.
+*.onnx
+*.tflite
+*.task
+*.part

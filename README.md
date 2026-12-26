@@ -63,6 +63,15 @@ undo straight after binning. "Delete all" and "Restore all" need a three-second 
 
 Needs Android Studio (its bundled JDK) and Android SDK 37.1.
 
+The AI models are not in the repository. Download them once (about 150 MB, checked against
+fixed checksums):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File fetch-models.ps1
+```
+
+Then build:
+
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew :app:assembleRelease
