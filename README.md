@@ -1,8 +1,14 @@
 # SwipeClean
 
-An Android gallery for clearing out photos quickly: swipe up to bin a photo, group look-alikes,
-find people and search by description. Everything runs on the phone, and the app has no network
-permission.
+**A private Android gallery for clearing out your photos fast.** Flick up to bin what you don't
+want, let it group the near-duplicates, and find the rest by who is in it or what it shows.
+
+A phone fills up with bursts, screenshots and the same shot taken five times, and clearing them
+one by one is slow. SwipeClean makes that quick and safe: one swipe bins a photo, look-alikes are
+grouped so you can remove them together, and nothing is deleted until its timer runs out. It also
+groups faces into people you can name, and searches your library in plain words. All of it, AI
+models included, runs on the phone. The app has no network permission, so your photos never leave
+it.
 
 **Status:** version 0.1, for personal use. Checked on an Android 17 emulator and a Galaxy S22
 Ultra (Android 16). Android 12 or newer.
