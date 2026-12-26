@@ -2,14 +2,23 @@ package app.swipeclean.core.faces
 
 import java.io.File
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** A person is listed once this many faces are theirs; until then they wait under "Others". */
 const val LISTED_FACES = 3
+/** How long without an edit before a grouping that one interrupted begins again. */
+private const val QUIET_MS = 3000L
+/** An edit made a grouping in progress out of date. */
+private class Outdated : RuntimeException()
 /** SQLite takes a limited number of values in one statement. */
 private const val CHUNK = 500
 /** Embedding values are stored as one byte each; none comes near 1/4. */
@@ -341,27 +350,43 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     }
 
     /** New faces are only compared with the people already there, so this is rarely needed. */
-    suspend fun groupIfDue(threshold: Float) {
-        if (runCatching { grouped.readText() }.getOrNull() != threshold.toString()) regroup(threshold)
+    suspend fun groupIfDue(threshold: Float, onProgress: (Float) -> Unit = {}) {
+        if (runCatching { grouped.readText() }.getOrNull() != threshold.toString()) regroup(threshold, onProgress)
     }
 
     /**
      * Looks at everything again. Names and your corrections stay. The slow part runs without
      * holding up your edits; if you make one meanwhile, it starts over with it included.
+     * [onProgress] is told how far it has got, from 0 to 1.
      */
-    suspend fun regroup(threshold: Float = SAME_PERSON) {
-        while (true) {
-            val (faces, seen) = writing { vectors() to edits }
-            val groups = group(faces, threshold)
-            val done = writing {
-                if (edits != seen) return@writing false
-                apply(faces, groups)
-                grouped.writeText(threshold.toString())
-                true
+    suspend fun regroup(threshold: Float = SAME_PERSON, onProgress: (Float) -> Unit = {}): Unit =
+        withContext(Dispatchers.Default) {
+            val job = coroutineContext
+            while (true) {
+                val (faces, seen) = writing { vectors() to edits }
+                val groups = try {
+                    group(faces, threshold) { done ->
+                        job.ensureActive()
+                        if (edits != seen) throw Outdated()
+                        onProgress(done)
+                    }
+                } catch (e: Outdated) {
+                    // No use starting over while you are still making changes.
+                    do {
+                        val last = edits
+                        delay(QUIET_MS)
+                    } while (edits != last)
+                    continue
+                }
+                val done = writing {
+                    if (edits != seen) return@writing false
+                    apply(faces, groups)
+                    grouped.writeText(threshold.toString())
+                    true
+                }
+                if (done) return@withContext
             }
-            if (done) return
         }
-    }
 
     private suspend fun apply(faces: List<FaceVector>, groups: List<Group>) {
         val before = faces.associate { it.id to it.current }

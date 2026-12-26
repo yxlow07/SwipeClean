@@ -9,6 +9,7 @@ import app.swipeclean.core.faces.FaceFinder
 import app.swipeclean.core.faces.FaceModels
 import app.swipeclean.core.faces.FaceRef
 import app.swipeclean.core.faces.FaceScanWorker
+import app.swipeclean.core.faces.LISTED_FACES
 import app.swipeclean.core.faces.Person
 import app.swipeclean.core.faces.Removed
 import app.swipeclean.core.faces.ScanState
@@ -39,8 +40,13 @@ val Person.label: String get() = name ?: number?.let { "Face $it" } ?: "Unnamed"
 data class PersonInfo(val person: Person, val faces: List<FaceRef>, val photos: List<MediaItem>) {
     val id: Long get() = person.id
     val label: String get() = person.label
-    /** Listed on the People page; the rest wait under "Others". */
-    val listed: Boolean get() = person.favourite || person.name != null || person.number != null
+    /**
+     * Listed on the People page; the rest wait under "Others". A number stays with someone whose
+     * group has since shrunk, so it is not enough alone, unless you split that face off yourself.
+     */
+    val listed: Boolean
+        get() = person.favourite || person.name != null ||
+            (person.number != null && (photos.size >= LISTED_FACES || faces.any { it.byHand }))
     /** Null for someone you only tagged, with no face found. */
     val cover: FaceRef? get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxByOrNull { it.score }
     /** What stands for them: a face, or failing that one of their photos. */

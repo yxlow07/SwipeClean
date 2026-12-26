@@ -65,14 +65,14 @@ data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
 data class FaceCount(val personId: Long, val faces: Int)
 
 /** A face without its embedding, which is all a screen needs. */
-data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String)
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false)
 
 @Dao
 interface FaceDao {
     @Query("SELECT * FROM person")
     fun observePeople(): Flow<List<Person>>
 
-    @Query("SELECT id, mediaId, personId, score, size, crop FROM face")
+    @Query("SELECT id, mediaId, personId, score, size, crop, byHand FROM face")
     fun observeFaces(): Flow<List<FaceRef>>
 
     @Query("SELECT * FROM person")

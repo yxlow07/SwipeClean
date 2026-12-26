@@ -21,9 +21,14 @@ import app.swipeclean.SwipeCleanApp
 import app.swipeclean.core.media.PhotoAccess
 import app.swipeclean.core.media.photoAccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 private const val WORK = "faces"
@@ -32,8 +37,10 @@ private const val NOTIFICATION = 1
 private const val DONE = "done"
 private const val TOTAL = "total"
 
-/** Null total means a scan is waiting to start. */
-data class ScanState(val done: Int = 0, val total: Int? = null)
+private const val GROUPING = "grouping"
+
+/** Null total means a scan is waiting to start. While [grouping], it counts percent. */
+data class ScanState(val done: Int = 0, val total: Int? = null, val grouping: Boolean = false)
 
 /**
  * Runs the scan in the background with a progress notification. Android may stop it at any
@@ -64,10 +71,12 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     // Android drops notification updates that come too often.
                     if (System.currentTimeMillis() - shown > 1000) {
                         shown = System.currentTimeMillis()
-                        showProgress(done, total)
+                        showProgress("Looking for faces", "$done of $total photos", done, total)
                     }
                 }
             }
+            // Outside the turn above: it uses some of the cores, and text reading can go on.
+            group(app)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -77,15 +86,36 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    private suspend fun showProgress(done: Int, total: Int) {
+    /**
+     * Placing faces one at a time depends on their order, so a first scan finishes by looking at
+     * everything. Later photos are only compared with the people already there.
+     */
+    private suspend fun group(app: SwipeCleanApp) = coroutineScope {
+        val percent = MutableStateFlow<Int?>(null)
+        val report = launch {
+            percent.filterNotNull().collect {
+                setProgress(workDataOf(DONE to it, TOTAL to 100, GROUPING to true))
+                showProgress("Grouping faces", "$it%", it, 100)
+                delay(1000)
+            }
+        }
+        // You may move the strictness slider while it runs.
+        do {
+            val threshold = app.settings.settings.first().faceMatch
+            app.faces.groupIfDue(threshold) { percent.value = (it * 100).toInt() }
+        } while (app.settings.settings.first().faceMatch != threshold)
+        report.cancel()
+    }
+
+    private suspend fun showProgress(title: String, text: String, done: Int, total: Int) {
         val context = applicationContext
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Face scan", NotificationManager.IMPORTANCE_LOW))
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_scan)
-            .setContentTitle("Looking for faces")
-            .setContentText("$done of $total photos")
+            .setContentTitle(title)
+            .setContentText(text)
             .setProgress(total, done, false)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
@@ -118,7 +148,11 @@ class FaceScanWorker(context: Context, params: WorkerParameters) : CoroutineWork
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK).map { infos ->
                 val info = infos.firstOrNull { !it.state.isFinished } ?: return@map null
                 val total = info.progress.getInt(TOTAL, -1)
-                ScanState(info.progress.getInt(DONE, 0), total.takeIf { info.state == WorkInfo.State.RUNNING && it >= 0 })
+                ScanState(
+                    info.progress.getInt(DONE, 0),
+                    total.takeIf { info.state == WorkInfo.State.RUNNING && it >= 0 },
+                    info.progress.getBoolean(GROUPING, false),
+                )
             }
     }
 }

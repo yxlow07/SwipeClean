@@ -397,7 +397,11 @@ private fun ScanProgress(scan: ScanState) {
     val total = scan.total
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Text(
-            if (total == null) "Waiting to look for faces" else "Looking for faces, ${scan.done} of $total photos",
+            when {
+                total == null -> "Waiting to look for faces"
+                scan.grouping -> "Grouping faces, ${scan.done}%"
+                else -> "Looking for faces, ${scan.done} of $total photos"
+            },
             style = Type.label,
             color = Theme.colors.muted,
         )
