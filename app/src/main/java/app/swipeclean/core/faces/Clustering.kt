@@ -5,9 +5,9 @@ import java.util.concurrent.Executors
 
 /**
  * Average likeness above which faces are taken to be one person, unless you set it otherwise.
- * 0.35 split many people in a real library; plan.md has the test behind this value.
+ * 0.30 kept more of one person together but mixed strangers into people on a real library.
  */
-const val SAME_PERSON = 0.30f
+const val SAME_PERSON = 0.35f
 /** Faces this alike are kept together as one look of a person. */
 private const val SAME_LOOK = 0.55f
 /** How much of the progress bar the first, quicker pass takes. */
@@ -233,13 +233,51 @@ fun group(
         (if (at >= 0) start[at] else Look(dimensions, face.owner).also { start += it }).add(face)
     }
 
-    val open = start.toMutableList()
+    val done = join(start, threshold) { onProgress(FIRST_SHARE + (1 - FIRST_SHARE) * it) }
+
+    // Keep each person's number and name on the group that holds most of their faces.
+    val current = faces.associate { it.id to it.current }
+    val owned = done.filter { it.owner != null }.groupBy { it.owner!! }
+        .map { (person, looks) -> Group(person, looks.flatMap { it.faces }) }
+    val taken = owned.mapTo(HashSet()) { it.person!! }
+    val free = done.filter { it.owner == null }.sortedByDescending { it.size }.map { look ->
+        val person = look.faces.groupingBy { current[it] }.eachCount()
+            .filterKeys { it != null && it !in taken && it !in look.banned }
+            .maxByOrNull { it.value }?.key
+        if (person != null) taken += person
+        Group(person, look.faces)
+    }
+    return owned + free
+}
+
+/**
+ * Puts whole groups together where they are alike enough: none is ever split. Returns the
+ * indexes of those that belong together, only where there are two or more.
+ */
+fun mergeGroups(
+    groups: List<List<FaceVector>>,
+    threshold: Float = SAME_PERSON,
+    onProgress: (Float) -> Unit = {},
+): List<List<Int>> {
+    val start = groups.map { faces ->
+        Look(faces.first().vector.size, faces.firstNotNullOfOrNull { it.owner }).apply { faces.forEach(::add) }
+    }
+    val indexOf = HashMap<Long, Int>()
+    groups.forEachIndexed { index, faces -> faces.forEach { indexOf[it.id] = index } }
+    return join(start, threshold, onProgress)
+        .map { look -> look.faces.map { indexOf.getValue(it) }.distinct() }
+        .filter { it.size > 1 }
+}
+
+/** Joins the most alike first until nothing left is alike enough. Changes [looks]. */
+private fun join(looks: List<Look>, threshold: Float, onProgress: (Float) -> Unit): List<Look> {
+    val open = looks.toMutableList()
     val done = ArrayList<Look>()
     val chain = ArrayList<Look>()
     var steps = 0
     while (open.isNotEmpty()) {
         if (steps++ % PROGRESS_EVERY == 0) {
-            onProgress(FIRST_SHARE + (1 - FIRST_SHARE) * (start.size - open.size) / start.size)
+            onProgress((looks.size - open.size).toFloat() / looks.size)
         }
         if (chain.isEmpty()) chain += open.last()
         val top = chain.last()
@@ -274,20 +312,7 @@ fun group(
             else -> chain += near
         }
     }
-
-    // Keep each person's number and name on the group that holds most of their faces.
-    val current = faces.associate { it.id to it.current }
-    val owned = done.filter { it.owner != null }.groupBy { it.owner!! }
-        .map { (person, looks) -> Group(person, looks.flatMap { it.faces }) }
-    val taken = owned.mapTo(HashSet()) { it.person!! }
-    val free = done.filter { it.owner == null }.sortedByDescending { it.size }.map { look ->
-        val person = look.faces.groupingBy { current[it] }.eachCount()
-            .filterKeys { it != null && it !in taken && it !in look.banned }
-            .maxByOrNull { it.value }?.key
-        if (person != null) taken += person
-        Group(person, look.faces)
-    }
-    return owned + free
+    return done
 }
 
 private fun <T> MutableList<T>.removeSame(item: T) {

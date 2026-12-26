@@ -49,6 +49,9 @@ data class Settings(
     val personSort: PersonSort = PersonSort.Newest,
 )
 
+/** A setting from before the default was tightened is only kept if it was stricter still. */
+fun faceMatchFrom(saved: Float?, older: Float?): Float = saved ?: maxOf(older ?: SAME_PERSON, SAME_PERSON)
+
 private val Context.store by preferencesDataStore("settings")
 
 private val themeKey = stringPreferencesKey("theme")
@@ -58,7 +61,9 @@ private val sortKey = stringPreferencesKey("sort")
 private val columnsKey = intPreferencesKey("grid_columns")
 private val albumColumnsKey = intPreferencesKey("album_columns")
 private val faceSizeKey = floatPreferencesKey("min_face_size")
-private val faceMatchKey = floatPreferencesKey("face_match")
+private val faceMatchKey = floatPreferencesKey("face_match_2")
+/** Every save wrote this, so it holds the old default for people who never moved the slider. */
+private val looserFaceMatchKey = floatPreferencesKey("face_match")
 private val personFacesKey = booleanPreferencesKey("person_faces")
 private val personSortKey = stringPreferencesKey("person_sort")
 private val likesKey = stringSetPreferencesKey("likes")
@@ -124,7 +129,7 @@ class SettingsStore(private val context: Context) {
             sort = preferences[sortKey].toEnum(defaults.sort),
             gridColumns = preferences[columnsKey] ?: defaults.gridColumns,
             minFaceSize = preferences[faceSizeKey] ?: defaults.minFaceSize,
-            faceMatch = preferences[faceMatchKey] ?: defaults.faceMatch,
+            faceMatch = faceMatchFrom(preferences[faceMatchKey], preferences[looserFaceMatchKey]),
             albumColumns = preferences[albumColumnsKey] ?: defaults.albumColumns,
             personFaces = preferences[personFacesKey] ?: defaults.personFaces,
             personSort = preferences[personSortKey].toEnum(defaults.personSort),

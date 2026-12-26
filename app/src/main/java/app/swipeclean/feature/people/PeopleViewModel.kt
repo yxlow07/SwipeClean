@@ -164,15 +164,13 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         if (rescanning.value != null) return
         rescanning.value = 0f
         rescanResult.value = null
-        // New photos too.
-        resume()
         viewModelScope.launch {
             rescanResult.value = try {
-                val moved = store.rescanUnnamed(app.settings.settings.first().faceMatch) { rescanning.value = it }
-                when (moved) {
-                    0 -> "No faces needed moving."
-                    1 -> "1 face moved."
-                    else -> "$moved faces moved."
+                val merged = store.mergeUnnamed(app.settings.settings.first().faceMatch) { rescanning.value = it }
+                when (merged) {
+                    0 -> "No unnamed groups needed merging."
+                    1 -> "Merged 1 group."
+                    else -> "Merged $merged groups."
                 }
             } catch (e: CancellationException) {
                 throw e

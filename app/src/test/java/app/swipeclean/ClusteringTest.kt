@@ -3,8 +3,9 @@ package app.swipeclean
 import app.swipeclean.core.faces.FaceVector
 import app.swipeclean.core.faces.Matcher
 import app.swipeclean.core.faces.Square
-import app.swipeclean.core.faces.squareAround
 import app.swipeclean.core.faces.group
+import app.swipeclean.core.faces.mergeGroups
+import app.swipeclean.core.faces.squareAround
 import app.swipeclean.core.faces.toBytes
 import app.swipeclean.core.faces.toVector
 import kotlin.math.cos
@@ -102,6 +103,23 @@ class ClusteringTest {
         val length = sqrt(raw.map { it * it }.sum())
         val vector = FloatArray(512) { raw[it] / length }
         assertArrayEquals(vector, vector.toBytes().toVector(), 0.002f)
+    }
+
+    @Test
+    fun mergingPutsWholeGroupsTogetherAndSplitsNone() {
+        // The second group is wide apart within itself, and still moves as one.
+        val groups = listOf(
+            listOf(face(1, 0.0, current = 1), face(2, 5.0, current = 1)),
+            listOf(face(3, 2.0, current = 2), face(4, 50.0, current = 2)),
+            listOf(face(5, 180.0, current = 3)),
+        )
+        assertEquals(listOf(setOf(0, 1)), mergeGroups(groups).map { it.toSet() })
+    }
+
+    @Test
+    fun twoHandMadeGroupsAreNotMerged() {
+        val groups = listOf(listOf(face(1, 0.0, owner = 1)), listOf(face(2, 1.0, owner = 2)))
+        assertEquals(emptyList<List<Int>>(), mergeGroups(groups))
     }
 }
 
