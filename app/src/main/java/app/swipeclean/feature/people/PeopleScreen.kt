@@ -67,6 +67,7 @@ import app.swipeclean.feature.grid.edgeScroll
 import app.swipeclean.feature.grid.pinchColumns
 import app.swipeclean.feature.grid.selectByDrag
 import app.swipeclean.ui.component.ContextMenu
+import app.swipeclean.ui.component.IconAction
 import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.Message
 import app.swipeclean.ui.component.TextAction
@@ -76,11 +77,13 @@ import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Eye
 import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Merge
 import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.ScanFace
 import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Ungroup
 import com.composeunstyled.Text
@@ -270,10 +273,18 @@ fun PeopleScreen(
         TopBar("People") {
             if (visible.any { it.person.name == null }) TextAction("Name faces", onNameFaces, filled = false)
             TextAction("Albums", onChooseAlbums, filled = false)
+            if (rescanning == null && all.any { it.person.name == null }) MoreMenu(onRescan)
         }
         if (scan != null) ScanProgress(scan)
         if (rescanning != null) {
             ProgressRow("Rescanning unnamed faces, ${(rescanning * 100).toInt()}%", rescanning)
+        } else if (rescanResult != null) {
+            Text(
+                rescanResult,
+                style = Type.label,
+                color = Theme.colors.muted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         if (people != null && all.isEmpty()) {
             Message(
@@ -333,16 +344,6 @@ fun PeopleScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                if (rescanning == null && all.any { it.person.name == null }) {
-                    item(key = "rescan", span = { GridItemSpan(maxLineSpan) }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            TextAction("Rescan unnamed faces", onRescan, filled = false)
-                            if (rescanResult != null) {
-                                Text(rescanResult, style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 6.dp))
-                            }
-                        }
-                    }
-                }
                 items(listed, key = { it.id }) { Tile(it) }
                 fun section(title: String, list: List<PersonInfo>, open: Boolean, toggle: () -> Unit) {
                     if (list.isEmpty()) return
@@ -440,6 +441,23 @@ private fun ProgressRow(label: String, done: Float) {
         Text(label, style = Type.label, color = Theme.colors.muted)
         Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Theme.colors.control)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Theme.colors.accent))
+        }
+    }
+}
+
+/** What is used now and then, folded away at the end of the header. */
+@Composable
+private fun MoreMenu(onRescan: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val below = with(LocalDensity.current) { 48.dp.roundToPx() }
+    Box {
+        IconAction(Lucide.EllipsisVertical, "More", { open = true })
+        if (open) {
+            ContextMenu(
+                listOf(MenuAction("Rescan unnamed faces", Lucide.ScanFace) { onRescan() }),
+                onDismiss = { open = false },
+                at = IntOffset(0, below),
+            )
         }
     }
 }

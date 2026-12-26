@@ -93,3 +93,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - "New" on a person means photos that joined them since you last looked; leaving their page clears it.
 - A group can be destroyed by breaking it up: each face becomes its own unnamed face.
 - A like can be taken back (double tap, or Unlike); the photo returns to the folder it came from.
+- Rescan sits in a menu at the top right of People, and its result message goes away by itself.
