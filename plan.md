@@ -333,6 +333,8 @@ The device gives the same numbers as the desktop (four photos, similarity 1.000)
 - `feature/people/`: the screens and their view model.
 - Anything you name, move, merge or hide is fixed; regrouping leaves it alone.
 - Speed on the phone is not measured yet.
+- Only a face's box is stored. `FaceCrops` cuts the picture from the photo when shown, and
+  caches it for the people listed. Compacting the database (`Compact`) hands back unused space.
 
 ### Review fixes (2026-12-24)
 

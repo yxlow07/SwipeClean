@@ -43,7 +43,6 @@ import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
-import java.io.File
 
 /**
  * Says who is in one or several photos. Each tap takes effect at once. Someone is ticked
@@ -53,7 +52,7 @@ import java.io.File
 fun TagDialog(
     photos: Set<Long>,
     people: List<PersonInfo>,
-    crop: (FaceRef) -> File,
+    crop: (FaceRef) -> Any,
     onTag: (person: Long) -> Unit,
     onUntag: (person: Long) -> Unit,
     onNewName: (String) -> Unit,
