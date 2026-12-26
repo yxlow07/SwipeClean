@@ -1,28 +1,12 @@
 package app.swipeclean.feature.grid
 
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import app.swipeclean.ui.theme.Theme
-import app.swipeclean.ui.theme.Type
-import com.composeunstyled.Text
-import com.composables.icons.lucide.UserPlus
 import androidx.activity.compose.BackHandler
-import com.composables.icons.lucide.Trash2
-import com.composables.icons.lucide.Share2
-import com.composables.icons.lucide.Maximize2
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Heart
-import app.swipeclean.ui.component.share
-import app.swipeclean.ui.component.MenuAction
-import app.swipeclean.ui.component.ContextMenu
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,16 +21,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.swipeclean.core.media.LIKED_ALBUM
 import app.swipeclean.core.media.MediaItem
 import app.swipeclean.core.media.SortOrder
 import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.itemCount
 import app.swipeclean.ui.component.BinButton
 import app.swipeclean.ui.component.Choice
+import app.swipeclean.ui.component.ContextMenu
+import app.swipeclean.ui.component.MenuAction
 import app.swipeclean.ui.component.PhotoTile
 import app.swipeclean.ui.component.TextAction
 import app.swipeclean.ui.component.TopBar
+import app.swipeclean.ui.component.share
+import app.swipeclean.ui.theme.Theme
+import app.swipeclean.ui.theme.Type
+import com.composables.icons.lucide.Heart
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Maximize2
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.UserPlus
+import com.composeunstyled.Text
 
 val GRID_COLUMNS = 2..7
 
@@ -164,7 +165,8 @@ fun GridScreen(
                 ContextMenu(
                     buildList {
                         if (chosen.size == 1) add(MenuAction("Open", Lucide.Maximize2) { onOpen(chosen.single()) })
-                        add(MenuAction("Like", Lucide.Heart, onClick = act(onLike)))
+                        val liked = chosen.all { it.bucketName == LIKED_ALBUM }
+                        add(MenuAction(if (liked) "Unlike" else "Like", Lucide.Heart, onClick = act(onLike)))
                         add(MenuAction("Tag people", Lucide.UserPlus, onClick = act(onTag)))
                         add(MenuAction("Share", Lucide.Share2, onClick = act { context.share(it) }))
                         add(MenuAction("Move to bin", Lucide.Trash2, destructive = true, onClick = act(onBin)))

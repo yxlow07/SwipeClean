@@ -268,9 +268,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleLike(photo: MediaItem) {
-        if (photo.bucketName == LIKED_ALBUM) return
+        if (photo.bucketName == LIKED_ALBUM) return unlike(listOf(photo))
         viewModelScope.launch {
             app.settings.updateLikes { if (photo.id in it) it - photo.id else it + photo.id }
+        }
+    }
+
+    /** A photo already moved goes back to the folder it came from. */
+    private fun unlike(photos: List<MediaItem>) {
+        val ids = photos.map { it.id }
+        viewModelScope.launch {
+            app.settings.updateLikes { it - ids.toSet() }
+            val moved = photos.filter { it.bucketName == LIKED_ALBUM }.map { it.id }.take(MOVE_LIMIT)
+            if (moved.isEmpty() || !ask(app.media.writeRequest(moved))) return@launch
+            val back = app.media.moveBack(moved, app.settings.likedFrom.first())
+            app.settings.updateLikedFrom { it - back.toSet() }
         }
     }
 
@@ -283,6 +295,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             if (access.value == PhotoAccess.All) app.settings.updateLikes { it - (pending - here) }
             val ids = pending.filter { it in here }.take(MOVE_LIMIT)
             if (ids.isEmpty() || !ask(app.media.writeRequest(ids))) return@launch
+            val from = app.media.folders(ids)
+            // Written down first: a move that is cut short must still be undoable.
+            app.settings.updateLikedFrom { it + from }
             val moved = app.media.moveToLiked(ids)
             app.settings.updateLikes { it - moved.toSet() }
         }
@@ -310,7 +325,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Likes them all, or takes the like back when every one is in the liked folder already. */
     fun like(photos: List<MediaItem>) {
+        if (photos.all { it.bucketName == LIKED_ALBUM }) return unlike(photos)
         val ids = photos.filter { it.bucketName != LIKED_ALBUM }.map { it.id }
         viewModelScope.launch { app.settings.updateLikes { it + ids } }
     }
