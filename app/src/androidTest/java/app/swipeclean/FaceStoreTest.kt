@@ -346,4 +346,16 @@ class FaceStoreTest {
         assertEquals(listOf(someone), dao.people().map { it.id })
         assertEquals(0, dao.rejections().size)
     }
+
+    @Test
+    fun lookingAtSomeoneClearsOnlyTheirNewMarks() = runBlocking {
+        val one = dao.insert(Person())
+        val two = dao.insert(Person())
+        val mine = face(1.0, one)
+        val theirs = face(2.0, two)
+        dao.markFresh(listOf(mine, theirs))
+
+        store.seen(one)
+        assertEquals(listOf(theirs), dao.faces().filter { it.fresh }.map { it.id })
+    }
 }

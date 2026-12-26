@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -191,6 +192,16 @@ private fun Screens(model: LibraryViewModel, settings: Settings, access: PhotoAc
         model.moveStagedToTrash()
         model.moveLiked()
     }
+    // Leaving someone's page, by any route, means you have seen what was new there. Looking
+    // at one of their photos keeps the page open underneath, and its marks with it.
+    LaunchedEffect(backStack) {
+        var open = emptySet<Long>()
+        snapshotFlow { backStack.filterIsInstance<PersonKey>().mapTo(HashSet()) { it.personId } }.collect { now ->
+            (open - now).forEach(faces::seen)
+            open = now
+        }
+    }
+
     fun back() {
         if (backStack.size <= 1) return
         // Leaving an album is the moment to move the binned photos to the system trash.
