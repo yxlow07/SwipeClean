@@ -80,3 +80,4 @@ What the owner asked for. Update this file when an instruction is added or chang
 - No star on a face unless it is a favourite; favourite by double tap or the hold menu.
 - The remove-person buttons on photos show only in quick remove mode.
 - "Not this person" moves the face to an unnamed person that waits to be renamed or hidden; grouping must not move it.
+- The action bar sits below the back button and photo info, and shows the album and full file path.

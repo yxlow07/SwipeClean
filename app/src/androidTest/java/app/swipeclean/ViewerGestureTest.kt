@@ -1,7 +1,5 @@
 package app.swipeclean
 
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -11,8 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
@@ -204,5 +205,15 @@ class ViewerGestureTest {
         compose.waitForIdle()
         compose.onNodeWithText("Tag people").assertDoesNotExist()
         assertEquals(emptyList<Long>(), binned)
+    }
+
+    @Test
+    fun theActionBarSaysWhereThePhotoIs() {
+        show()
+        pullDown()
+        compose.waitUntil(3000) {
+            compose.onAllNodes(hasText("SwipeCleanTest/gesture-test-0", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Test").assertExists()
     }
 }

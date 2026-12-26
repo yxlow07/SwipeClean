@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.provider.MediaStore
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -23,3 +24,10 @@ fun ContentResolver.decodeUpright(uri: Uri, longSide: Int): Bitmap {
     }
     return if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
 }
+
+/** Where the file is on the phone, or empty if Android no longer knows it. */
+fun ContentResolver.filePath(uri: Uri): String = runCatching {
+    query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+}.getOrNull().orEmpty()
