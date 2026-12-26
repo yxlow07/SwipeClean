@@ -76,6 +76,12 @@ interface FeaturesDao {
     @Query("SELECT mediaId, modifiedAt FROM features")
     suspend fun stamps(): List<Stamp>
 
+    @Query("SELECT CAST(TOTAL(LENGTH(embedding) + LENGTH(flat) + LENGTH(colour)) AS INTEGER) FROM features")
+    suspend fun bytes(): Long
+
+    @Query("DELETE FROM features")
+    suspend fun clear()
+
     @Upsert
     suspend fun upsert(features: List<Features>)
 }

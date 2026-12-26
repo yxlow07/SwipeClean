@@ -24,6 +24,18 @@ interface SearchDao {
     @Query("SELECT mediaId, modifiedAt FROM ocr")
     suspend fun read(): List<Stamp>
 
+    @Query(
+        "SELECT CAST((SELECT TOTAL(LENGTH(embedding)) FROM look) + " +
+            "(SELECT TOTAL(LENGTH(CAST(text AS BLOB))) FROM ocr) AS INTEGER)",
+    )
+    suspend fun bytes(): Long
+
+    @Query("DELETE FROM look")
+    suspend fun clearLooks()
+
+    @Query("DELETE FROM ocr")
+    suspend fun clearTexts()
+
     @Query("SELECT * FROM look")
     suspend fun looks(): List<Look>
 

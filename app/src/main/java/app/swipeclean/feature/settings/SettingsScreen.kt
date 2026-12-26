@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,12 +33,8 @@ import app.swipeclean.core.data.Accent
 import app.swipeclean.core.data.FACE_MATCHES
 import app.swipeclean.core.data.FACE_SIZES
 import app.swipeclean.core.data.Settings
-import app.swipeclean.core.data.StorageUse
 import app.swipeclean.core.data.ThemeMode
-import app.swipeclean.core.data.Use
 import app.swipeclean.core.data.retentionChoices
-import app.swipeclean.core.data.storageUse
-import app.swipeclean.core.media.formatSize
 import app.swipeclean.core.media.photoCount
 import app.swipeclean.ui.component.Choice
 import app.swipeclean.ui.component.Slider
@@ -50,8 +45,6 @@ import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import com.composeunstyled.Text
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
@@ -213,32 +206,6 @@ private fun FaceMatch(value: Float, onChange: (Float) -> Unit) {
             Text("Stricter", color = Theme.colors.muted)
             Text("Looser", color = Theme.colors.muted)
         }
-    }
-}
-
-/** Where the app's data goes. Measured each time Settings is opened. */
-@Composable
-private fun Storage() {
-    val context = LocalContext.current
-    val use by produceState<StorageUse?>(null) { value = withContext(Dispatchers.IO) { storageUse(context) } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Storage", style = Type.title)
-        val measured = use
-        if (measured == null) {
-            Text("Measuring…", color = Theme.colors.muted)
-        } else {
-            measured.kinds.forEach { UseRow(it) }
-            Text("Largest files", style = Type.label, color = Theme.colors.muted, modifier = Modifier.padding(top = 8.dp))
-            measured.largest.forEach { UseRow(it) }
-        }
-    }
-}
-
-@Composable
-private fun UseRow(use: Use) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(use.name, modifier = Modifier.weight(1f))
-        Text(formatSize(use.bytes), style = Type.counter, color = Theme.colors.muted)
     }
 }
 
