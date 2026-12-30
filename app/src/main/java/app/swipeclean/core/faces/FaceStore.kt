@@ -1,6 +1,8 @@
 package app.swipeclean.core.faces
 
+import android.graphics.Bitmap
 import java.io.File
+import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -48,6 +50,8 @@ class Removed(val person: Person, val faces: List<Face>, val tags: List<Tag>, va
  * Everything remembered about faces. The scan and your edits both go through here, one at a
  * time, so neither writes over the other.
  */
+private const val SAVED_AT_ONCE = 24
+
 class FaceStore(val dao: FaceDao, private val crops: File) {
     private val lock = Mutex()
     /** Goes up with every edit, so a running scan knows to read again. */
@@ -59,6 +63,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     val tags = dao.observeTags()
 
     /** The small square picture of one face. */
+    fun crop(name: String): File = File(crops.apply { mkdirs() }, name)
 
     suspend fun <T> writing(block: suspend () -> T): T = lock.withLock { block() }
 
@@ -122,6 +127,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         personId: Long,
         found: List<FoundFace>,
         atLeast: Float,
+        savePicture: (FoundFace, File) -> Unit,
     ) = lock.withLock {
         // You may have changed your mind while the photo was being searched.
         val tags = dao.tags().filter { it.mediaId == mediaId }
@@ -157,6 +163,8 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
         if (face != null) {
             dao.assign(listOf(face.id), personId, byHand = true, at = System.currentTimeMillis())
         } else if (new != null) {
+            val name = "${UUID.randomUUID()}.jpg"
+            savePicture(new, crop(name))
             dao.insert(
                 Face(
                     mediaId = mediaId,
@@ -168,7 +176,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
                     size = new.size,
                     embedding = new.embedding.toBytes(),
                     personId = personId,
-                    crop = "",
+                    crop = name,
                     byHand = true,
                     addedAt = System.currentTimeMillis(),
                 ),
@@ -305,6 +313,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** Forgets faces of photos that no longer exist anywhere on the phone. */
     suspend fun forget(mediaIds: List<Long>) = editing {
         val gone = mediaIds.toHashSet()
+        val names = mediaIds.chunked(CHUNK).flatMap { dao.cropsOf(it) }
         val faces = faces.first().filter { it.mediaId in gone }.map { it.id }
         faces.chunked(CHUNK).forEach {
             dao.deleteFaces(it)
@@ -314,6 +323,7 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
             dao.deleteScans(it)
             dao.deleteTags(it)
         }
+        names.forEach { crop(it).delete() }
     }
 
     /** Numbers those who now have enough faces. Call while [writing]. */
@@ -353,10 +363,35 @@ class FaceStore(val dao: FaceDao, private val crops: File) {
     /** The threshold the last full grouping used. Missing when one is owed. */
     private val grouped get() = File(crops.apply { mkdirs() }, "grouped")
 
-    /** Earlier versions saved a picture of every face. They are cut when shown now. */
-    suspend fun dropSavedCrops() = withContext(Dispatchers.IO) {
-        lock.withLock {
-            crops.listFiles { file -> file.extension == "jpg" || file.extension == "tmp" }?.forEach { it.delete() }
+    /**
+     * Saves the picture of any face that has none, as after the version that did not keep them.
+     * The face that stands for each person comes first, so People fills in at once.
+     */
+    suspend fun restoreCrops(picture: (mediaId: Long) -> Bitmap?) = withContext(Dispatchers.IO) {
+        val missing = dao.faces().filter { it.crop.isEmpty() || !crop(it.crop).isFile }
+        if (missing.isEmpty()) return@withContext
+        val chosen = dao.people().associate { it.id to it.coverFaceId }
+        val covers = missing.groupBy { it.personId }.values.sortedByDescending { it.size }
+            .map { theirs -> theirs.firstOrNull { it.id == chosen[it.personId] } ?: theirs.maxBy { it.score } }
+        val first = covers.mapTo(HashSet()) { it.id }
+        val saved = mutableListOf<Pair<Long, String>>()
+        for (faces in listOf(covers, missing.filterNot { it.id in first })) {
+            for ((mediaId, inPhoto) in faces.groupBy { it.mediaId }) {
+                ensureActive()
+                val photo = picture(mediaId) ?: continue
+                for (face in inPhoto) {
+                    // A new name, so that a screen which found nothing under the old one looks again.
+                    val name = "${UUID.randomUUID()}.jpg"
+                    saveCrop(photo, face.left, face.top, face.right, face.bottom, crop(name))
+                    saved += face.id to name
+                }
+                if (saved.size >= SAVED_AT_ONCE) {
+                    dao.setCrops(saved.toList())
+                    saved.clear()
+                }
+            }
+            dao.setCrops(saved.toList())
+            saved.clear()
         }
     }
 

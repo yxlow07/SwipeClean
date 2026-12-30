@@ -89,6 +89,7 @@ import com.composables.icons.lucide.Ungroup
 import com.composeunstyled.Text
 import com.composeunstyled.UnstyledButton
 import com.composeunstyled.UnstyledIcon
+import java.io.File
 import kotlin.math.roundToInt
 
 private val PEOPLE_COLUMNS = 2..5
@@ -171,7 +172,7 @@ fun FavouriteStar(onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp =
 fun PeopleScreen(
     people: List<PersonInfo>?,
     scan: ScanState?,
-    crop: (FaceRef) -> Any,
+    crop: (FaceRef) -> File,
     onOpen: (PersonInfo) -> Unit,
     onRename: (Long, String) -> Unit,
     onMerge: (from: Long, into: Long) -> Unit,

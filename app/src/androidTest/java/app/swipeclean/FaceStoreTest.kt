@@ -1,5 +1,6 @@
 package app.swipeclean
 
+import android.graphics.Bitmap
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.platform.app.InstrumentationRegistry
@@ -54,7 +55,7 @@ class FaceStoreTest {
     }
 
     private suspend fun claim(photo: Long, person: Long, vararg faces: FoundFace) =
-        store.claim(photo, person, faces.toList(), 0.25f)
+        store.claim(photo, person, faces.toList(), 0.25f) { _, _ -> }
 
     /** Three faces near 0 degrees, named Ann. */
     private suspend fun ann(): Long {
@@ -375,15 +376,16 @@ class FaceStoreTest {
     }
 
     @Test
-    fun savedFacePicturesAreRemovedAndNothingElse() = runBlocking {
-        val folder = File(context.cacheDir, "test-faces").apply { mkdirs() }
-        val picture = File(folder, "one.jpg").apply { writeText("x") }
-        val note = File(folder, "grouped").apply { writeText("0.35") }
+    fun missingFacePicturesAreSavedAgain() = runBlocking {
+        face(1.0, dao.insert(Person()))
+        val photo = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
 
-        store.dropSavedCrops()
+        store.restoreCrops { photo }
 
-        assertEquals(false, picture.exists())
-        assertEquals("0.35", note.readText())
+        val saved = store.crop(dao.faces().single().crop)
+        assertEquals(true, saved.isFile && saved.length() > 0)
+        saved.delete()
+        Unit
     }
 
     @Test

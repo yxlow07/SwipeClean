@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.swipeclean.SwipeCleanApp
-import app.swipeclean.core.faces.FaceCrop
 import app.swipeclean.core.faces.FaceFinder
 import app.swipeclean.core.faces.FaceModels
 import app.swipeclean.core.faces.FaceRef
@@ -59,11 +58,7 @@ data class PersonInfo(
     /** Null for someone you only tagged, with no face found. */
     val cover: FaceRef? get() = faces.firstOrNull { it.id == person.coverFaceId } ?: faces.maxByOrNull { it.score }
     /** What stands for them: a face, or failing that one of their photos. */
-    fun picture(crop: (FaceRef) -> Any): Any {
-        val model = cover?.let(crop) ?: return photos.first().thumbnail
-        // Those listed are seen on every visit; hidden and other faces are cut as you open them.
-        return if (model is FaceCrop) model.copy(keep = listed && !person.hidden) else model
-    }
+    fun picture(crop: (FaceRef) -> File): Any = cover?.let(crop) ?: photos.first().thumbnail
 }
 
 /** Favourites first, then largest first. People with nothing left to show are left out. */
@@ -202,7 +197,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     fun findAgain(person: Long) = edit { store.lookAgain(person) }
     fun setFavourite(person: Long, favourite: Boolean) = edit { store.setFavourite(person, favourite) }
 
-    fun crop(face: FaceRef): Any = FaceCrop(face.mediaId, face.left, face.top, face.right, face.bottom, face.size)
+    fun crop(face: FaceRef): File = store.crop(face.crop)
 
     /** The photos that exist and are not binned. */
     fun show(visible: List<MediaItem>) {

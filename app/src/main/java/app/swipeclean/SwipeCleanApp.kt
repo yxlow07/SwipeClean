@@ -7,14 +7,16 @@ import app.swipeclean.core.bin.PurgeWorker
 import app.swipeclean.core.data.AppDatabase
 import app.swipeclean.core.data.SettingsStore
 import app.swipeclean.core.data.compact
-import app.swipeclean.core.faces.FaceCropFetcher
-import app.swipeclean.core.faces.FaceCropKeyer
 import app.swipeclean.core.faces.FaceModels
 import app.swipeclean.core.faces.FaceScanner
 import app.swipeclean.core.faces.FaceStore
+import app.swipeclean.core.faces.NORMAL_LOOK_PX
 import app.swipeclean.core.media.MediaSource
+import app.swipeclean.core.media.MediaType
 import app.swipeclean.core.media.ThumbnailFetcher
 import app.swipeclean.core.media.ThumbnailKeyer
+import app.swipeclean.core.media.decodeUpright
+import app.swipeclean.core.media.mediaUri
 import app.swipeclean.core.similar.Indexer
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -29,7 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
-/** How long after starting the app tidies its storage. */
+/** How long after starting the app looks after its storage. */
 private const val TIDY_AFTER_MS = 5_000L
 
 /** Holds the single instance of each shared object. */
@@ -55,20 +57,24 @@ class SwipeCleanApp : Application(), SingletonImageLoader.Factory {
             // Not while the first screen is being drawn.
             delay(TIDY_AFTER_MS)
             try {
-                faces.dropSavedCrops()
+                // The version that cut faces as they were shown left these behind.
+                File(cacheDir, "faces").deleteRecursively()
+                database.compact()
+                faces.restoreCrops { id ->
+                    runCatching {
+                        contentResolver.decodeUpright(mediaUri(id, MediaType.Image), NORMAL_LOOK_PX)
+                    }.getOrNull()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("SwipeClean", "Old face pictures could not be removed this time", e)
+                Log.w("SwipeClean", "Face pictures could not be restored this time", e)
             }
-            database.compact()
         }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
-            add(FaceCropKeyer())
-            add(FaceCropFetcher.Factory(contentResolver, File(cacheDir, "faces")))
             add(ThumbnailKeyer())
             add(ThumbnailFetcher.Factory(contentResolver))
         }
