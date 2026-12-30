@@ -8,6 +8,7 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Update
 import androidx.room3.Upsert
 import app.swipeclean.core.data.Stamp
@@ -39,7 +40,7 @@ class Face(
     val size: Float,
     val embedding: ByteArray,
     val personId: Long,
-    /** Unused: earlier versions saved a picture of each face. It is cut from the box now. */
+    /** File name of the small square picture of this face, written before the row is. */
     val crop: String,
     /** You said who this is. */
     val byHand: Boolean = false,
@@ -71,14 +72,14 @@ data class FaceScan(@PrimaryKey val mediaId: Long, val modifiedAt: Long)
 data class FaceCount(val personId: Long, val faces: Int)
 
 /** A face without its embedding, which is all a screen needs. */
-data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false, val addedAt: Long = 0, val fresh: Boolean = false, val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
+data class FaceRef(val id: Long, val mediaId: Long, val personId: Long, val score: Float, val size: Float, val crop: String, val byHand: Boolean = false, val addedAt: Long = 0, val fresh: Boolean = false)
 
 @Dao
 interface FaceDao {
     @Query("SELECT * FROM person")
     fun observePeople(): Flow<List<Person>>
 
-    @Query("SELECT id, mediaId, personId, score, size, crop, byHand, addedAt, fresh, `left`, `top`, `right`, `bottom` FROM face")
+    @Query("SELECT id, mediaId, personId, score, size, crop, byHand, addedAt, fresh FROM face")
     fun observeFaces(): Flow<List<FaceRef>>
 
     @Query("SELECT * FROM person")
@@ -93,6 +94,9 @@ interface FaceDao {
 
     @Query("SELECT * FROM face")
     suspend fun faces(): List<Face>
+
+    @Query("SELECT crop FROM face WHERE mediaId IN (:mediaIds)")
+    suspend fun cropsOf(mediaIds: List<Long>): List<String>
 
     @Query("SELECT * FROM face WHERE mediaId = :mediaId")
     suspend fun facesOf(mediaId: Long): List<Face>
@@ -127,6 +131,14 @@ interface FaceDao {
     /** What your names and faces take, which clearing an index leaves alone. */
     @Query("SELECT CAST(TOTAL(LENGTH(embedding)) AS INTEGER) FROM face")
     suspend fun bytes(): Long
+
+    @Query("UPDATE face SET crop = :crop WHERE id = :id")
+    suspend fun setCrop(id: Long, crop: String)
+
+    @Transaction
+    suspend fun setCrops(crops: List<Pair<Long, String>>) {
+        for ((id, crop) in crops) setCrop(id, crop)
+    }
 
     @Query("UPDATE face SET fresh = 0")
     suspend fun clearFresh()

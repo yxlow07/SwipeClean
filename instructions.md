@@ -94,7 +94,7 @@ What the owner asked for. Update this file when an instruction is added or chang
 - A group can be destroyed by breaking it up: each face becomes its own unnamed face.
 - A like can be taken back (double tap, or Unlike); the photo returns to the folder it came from.
 - Rescan sits in a menu at the top right of People, and its result message goes away by itself.
-- Store only where a face is, not pictures of it. Cut hidden and other faces when they are opened.
+- Face pictures are saved again (2026-12-30): cutting them when shown made People too slow.
 - Settings can clear the Similar and search indexes; people, names, tags, likes and the bin are never cleared by it.
 - The pull-down bar has an Info button that shows the file's metadata.
 - Pull-down bar buttons are plain icons with no text, boxes or borders, like Samsung Gallery.

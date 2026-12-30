@@ -49,6 +49,7 @@ import app.swipeclean.ui.theme.Theme
 import app.swipeclean.ui.theme.Type
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
+import java.io.File
 
 /**
  * Names a person. Names already given are suggested as you type; using one someone else has
@@ -58,7 +59,7 @@ import com.composeunstyled.Text
 fun NameDialog(
     current: String,
     others: List<PersonInfo>,
-    crop: (FaceRef) -> Any,
+    crop: (FaceRef) -> File,
     onDismiss: () -> Unit,
     onName: (String) -> Unit,
     onMerge: (PersonInfo) -> Unit,
@@ -91,7 +92,7 @@ fun NameEntry(
     value: TextFieldValue,
     onValue: (TextFieldValue) -> Unit,
     others: List<PersonInfo>,
-    crop: (FaceRef) -> Any,
+    crop: (FaceRef) -> File,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -149,7 +150,7 @@ fun NameEntry(
 fun PersonPicker(
     title: String,
     people: List<PersonInfo>,
-    crop: (FaceRef) -> Any,
+    crop: (FaceRef) -> File,
     onDismiss: () -> Unit,
     onPick: (PersonInfo) -> Unit,
     onNew: (() -> Unit)? = null,
@@ -173,7 +174,7 @@ fun PersonPicker(
 
 /** A person's face with their name under it. */
 @Composable
-private fun Face(person: PersonInfo, crop: (FaceRef) -> Any, modifier: Modifier = Modifier) {
+private fun Face(person: PersonInfo, crop: (FaceRef) -> File, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
             model = person.picture(crop),
@@ -190,7 +191,7 @@ private fun Face(person: PersonInfo, crop: (FaceRef) -> Any, modifier: Modifier 
 fun MergeDialog(
     from: PersonInfo,
     into: PersonInfo,
-    crop: (FaceRef) -> Any,
+    crop: (FaceRef) -> File,
     onDismiss: () -> Unit,
     onMerge: () -> Unit,
 ) {

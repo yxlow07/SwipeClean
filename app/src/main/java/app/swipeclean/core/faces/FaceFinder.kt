@@ -33,7 +33,9 @@ class FaceFinder(
                 continue
             }
             val found = (models ?: createModels().also { models = it }).search(picture)
-            store.claim(tag.mediaId, tag.personId, found, threshold - TOLD_MARGIN)
+            store.claim(tag.mediaId, tag.personId, found, threshold - TOLD_MARGIN) { face, file ->
+                saveCrop(picture, face.left, face.top, face.right, face.bottom, file)
+            }
         }
     }
 }

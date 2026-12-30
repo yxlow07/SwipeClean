@@ -86,3 +86,5 @@ Format: what happened, why, how to avoid it.
 - Likes: the Liked button ignored taps and a moved photo could never be unliked. Every action that changes something needs its way back, and a move must record where it came from.
 - Saved a picture of every face although its box was already stored (149 MB on the phone). Before writing files, check whether they can be rebuilt from what is kept.
 - Committed the AI models, which made the repository 122 MB. Keep large downloads out of git from the first commit: ignore them and fetch them by script, with checksums.
+- Cut face pictures from full photos when shown to save space, and shipped it without timing it
+  on the phone; People became slow. **Avoid:** time a change on the real device before trading speed for space.
